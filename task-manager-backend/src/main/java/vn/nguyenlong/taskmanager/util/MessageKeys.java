@@ -95,4 +95,5 @@ public final class MessageKeys {
     public static final String CARD_TITLE_REQUIRED = "card.title.required";
     public static final String CARD_TITLE_SIZE = "card.title.size";
     public static final String LANE_ID_REQUIRED = "lane.id.required";
+    public static final String CARD_CHECKLIST_INCOMPLETE = "card.checklist.incomplete";
 }

@@ -63,6 +63,9 @@ public class DataInitializer implements CommandLineRunner {
         log.info("Starting Full System Cleanup & Data Initialization...");
         log.info("================================================================================");
 
+        // ALWAYS Clean up old English tables if they exist
+        cleanupOldTables();
+
         // 0. Kiểm tra xem đã có dữ liệu dự án chưa
         long boardCount = boardRepository.count();
         long cardCount = cardRepository.count();
@@ -104,35 +107,55 @@ public class DataInitializer implements CommandLineRunner {
         log.info("================================================================================");
     }
 
+    private void cleanupOldTables() {
+        log.info("Cleaning up unused English tables...");
+        String[] oldTables = {
+            "tbl_card_checklist", "tbl_comment", "tbl_attachment", "tbl_card_member",
+            "tbl_card_label", "tbl_card", "tbl_list", "tbl_board_member",
+            "tbl_board_role", "tbl_auth_token", "tbl_board", "tbl_label",
+            "tbl_activity_log", "tbl_notification", "tbl_user_role", "tbl_role", "tbl_user",
+            "tbl_task_label", "tbl_task_member", "tbl_task_checklist" // Potential even older tables
+        };
+        
+        for (String table : oldTables) {
+            try {
+                jdbcTemplate.execute("DROP TABLE IF EXISTS " + table + " CASCADE");
+            } catch (Exception e) {
+                // Ignore errors if table doesn't exist or cannot be dropped
+            }
+        }
+    }
+
     private void resetAllData() {
         log.info("Full Clean Reset: Clearing all data and resetting IDs to 1...");
         try {
-
-            String[] tables = {
-                "tbl_card_checklist",
-                "tbl_comment",
-                "tbl_attachment",
-                "tbl_card_member",
-                "tbl_card_label",
-                "tbl_card",
-                "tbl_list",
-                "tbl_board_member",
-                "tbl_board_role",
-                "tbl_auth_token",
-                "tbl_board",
-                "tbl_label",
-                "tbl_user_role",
-                "tbl_role"
+            // Danh sách các bảng mới (Vietnamese Schema)
+            String[] newTables = {
+                "tbl_muc_kiem_tra",
+                "tbl_binh_luan",
+                "tbl_tep_dinh_kem",
+                "tbl_thanh_vien_the",
+                "tbl_the_nhan",
+                "tbl_the_cong_viec",
+                "tbl_cot_cong_viec",
+                "tbl_thanh_vien_bang",
+                "tbl_vai_tro_bang",
+                "tbl_ma_xac_thuc",
+                "tbl_bang_cong_viec",
+                "tbl_nhan",
+                "tbl_nhat_ky_hoat_dong",
+                "tbl_thong_bao",
+                "tbl_nguoi_dung_vai_tro",
+                "tbl_vai_tro"
             };
             
-            for (String table : tables) {
+            for (String table : newTables) {
                 jdbcTemplate.execute("TRUNCATE TABLE " + table + " RESTART IDENTITY CASCADE");
             }
             
-            // Dọn dẹp cả bảng user và reset ID về 1 (Sẽ xóa cả nguyenlong, nhưng initializeAdminUser sẽ tạo lại ngay)
-            jdbcTemplate.execute("TRUNCATE TABLE tbl_user RESTART IDENTITY CASCADE");
+            jdbcTemplate.execute("TRUNCATE TABLE tbl_nguoi_dung RESTART IDENTITY CASCADE");
             
-            log.info("✓ Database is clean. All IDs (including Users) reset to 1.");
+            log.info("✓ Database schema updated to Vietnamese and data is clean.");
         } catch (Exception e) {
             log.error("Error during database reset: {}", e.getMessage());
         }
@@ -238,14 +261,14 @@ public class DataInitializer implements CommandLineRunner {
 
         // Define default labels with colors
         String[][] defaultLabels = {
-            {"Bug", "#f44336"},           // Red
-            {"Feature", "#2196f3"},       // Blue
-            {"Enhancement", "#4caf50"},   // Green
-            {"Documentation", "#ff9800"}, // Orange
-            {"Design", "#9c27b0"},        // Purple
-            {"Testing", "#00bcd4"},       // Cyan
-            {"High Priority", "#e91e63"}, // Pink
-            {"Low Priority", "#607d8b"}   // Blue Grey
+            {"Lỗi", "#f44336"},           // Red
+            {"Tính năng", "#2196f3"},     // Blue
+            {"Cải tiến", "#4caf50"},      // Green
+            {"Tài liệu", "#ff9800"},      // Orange
+            {"Thiết kế", "#9c27b0"},      // Purple
+            {"Kiểm thử", "#00bcd4"},      // Cyan
+            {"Ưu tiên cao", "#e91e63"},   // Pink
+            {"Ưu tiên thấp", "#607d8b"}    // Blue Grey
         };
 
         for (String[] labelData : defaultLabels) {
@@ -383,11 +406,11 @@ public class DataInitializer implements CommandLineRunner {
             BoardEntity savedBoard = boardRepository.save(board);
 
             // 3. Tạo 2 Roles mặc định cho Board
-            BoardRoleEntity ownerRole = new BoardRoleEntity(savedBoard, "OWNER", "Owner", false, new ArrayList<>());
+            BoardRoleEntity ownerRole = new BoardRoleEntity(savedBoard, "OWNER", "Chủ sở hữu", false, new ArrayList<>());
             ownerRole.setCreatedBy("system"); ownerRole.setUpdatedBy("system");
             ownerRole = boardRoleRepository.save(ownerRole);
 
-            BoardRoleEntity memberRole = new BoardRoleEntity(savedBoard, "MEMBER", "Member", true, new ArrayList<>());
+            BoardRoleEntity memberRole = new BoardRoleEntity(savedBoard, "MEMBER", "Thành viên", true, new ArrayList<>());
             memberRole.setCreatedBy("system"); memberRole.setUpdatedBy("system");
             memberRole = boardRoleRepository.save(memberRole);
 
@@ -398,7 +421,7 @@ public class DataInitializer implements CommandLineRunner {
             NotificationEntity notify = new NotificationEntity();
             notify.setUser(longNguyen);
             notify.setTitle("Dự án mới: " + pName);
-            notify.setMessage("Bạn đã được chỉ định làm Quản trị viên (Owner) cho dự án " + pName);
+            notify.setMessage("Bạn đã được chỉ định làm Chủ sở hữu (Owner) cho dự án " + pName);
             notify.setType("ASSIGNED");
             notify.setIsRead(false);
             notify.setActor(longNguyen);
@@ -414,8 +437,8 @@ public class DataInitializer implements CommandLineRunner {
                 }
             }
 
-            // 6. Tạo đúng 3 cột: To Do, Doing, Done và nạp Card
-            String[] listNames = {"To Do", "Doing", "Done"};
+            // 6. Tạo đúng 3 cột: Cần làm, Đang làm, Hoàn thành và nạp Card
+            String[] listNames = {"Cần làm", "Đang làm", "Hoàn thành"};
             for (int lnIdx = 0; lnIdx < listNames.length; lnIdx++) {
                 ListEntity le = new ListEntity();
                 le.setName(listNames[lnIdx]);
@@ -478,21 +501,21 @@ public class DataInitializer implements CommandLineRunner {
         String title = card.getTitle().toLowerCase();
         String[] items;
 
-        if (title.contains("phân tích")) {
+        if (title.contains("phân tích") || title.contains("analysis")) {
             items = new String[]{"Nghiên cứu đối thủ", "Phác thảo sơ đồ quy trình", "Chốt yêu cầu với PM"};
-        } else if (title.contains("thiết kế ui") || title.contains("giao diện")) {
+        } else if (title.contains("thiết kế ui") || title.contains("interface") || title.contains("ui")) {
             items = new String[]{"Vẽ Wireframe", "Tạo Mockup màu sắc", "Thiết kế Prototype"};
         } else if (title.contains("database") || title.contains("db")) {
             items = new String[]{"Thiết kế lược đồ ERD", "Tạo bảng và quan hệ", "Tối ưu hóa Index"};
         } else if (title.contains("api")) {
             items = new String[]{"Thiết kế Swagger API", "Lập trình logic xử lý", "Viết Unit Test"};
-        } else if (title.contains("frontend") || title.contains("trang")) {
+        } else if (title.contains("frontend") || title.contains("page")) {
             items = new String[]{"Dựng khung Layout", "Tích hợp API", "Kiểm tra Responsive"};
-        } else if (title.contains("thanh toán")) {
+        } else if (title.contains("payment") || title.contains("thanh toán")) {
             items = new String[]{"Cài đặt SDK", "Tạo luồng Sandbox", "Xử lý Webhook"};
-        } else if (title.contains("test") || title.contains("kiểm thử")) {
+        } else if (title.contains("test") || title.contains("testing")) {
             items = new String[]{"Viết Test Case", "Chạy Automation Test", "Báo cáo lỗi (Issue)"};
-        } else if (title.contains("deploy") || title.contains("triển khai")) {
+        } else if (title.contains("deploy") || title.contains("deployment")) {
             items = new String[]{"Build dự án", "Cấu hình Docker/Nginx", "Kiểm tra môi trường Production"};
         } else if (title.contains("bug") || title.contains("fix")) {
             items = new String[]{"Tái hiện lỗi", "Phân tích nguyên nhân", "Viết bản vá (Patch)"};

@@ -11,18 +11,18 @@ import java.util.HashSet;
 import java.util.Set;
 
 @Entity
-@Table(name = "tbl_list")
+@Table(name = "tbl_cot_cong_viec")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class ListEntity extends EntityBase {
 
-    @Column(name = "name", nullable = false)
+    @Column(name = "ten", nullable = false)
     private String name;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "board_id", nullable = false)
+    @JoinColumn(name = "bang_id", nullable = false)
     private BoardEntity board;
 
     @OneToMany(mappedBy = "list", cascade = CascadeType.ALL, fetch = FetchType.LAZY)

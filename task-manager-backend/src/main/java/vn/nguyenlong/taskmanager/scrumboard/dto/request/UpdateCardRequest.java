@@ -25,6 +25,7 @@ public class UpdateCardRequest {
 
     private String description;
     private String date;
+    private String status;
     private Long laneId;
     private List<Long> memberIds;
     private List<Long> labelIds;

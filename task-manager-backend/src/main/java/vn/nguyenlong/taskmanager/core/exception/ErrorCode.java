@@ -39,7 +39,10 @@ public enum ErrorCode {
     EMAIL_INVALID(3006, MessageKeys.EMAIL_INVALID, HttpStatus.BAD_REQUEST),
     PASSWORD_REQUIRED(3007, MessageKeys.PASSWORD_REQUIRED, HttpStatus.BAD_REQUEST),
     PASSWORD_NO_SPACE(3008, MessageKeys.PASSWORD_NO_SPACE, HttpStatus.BAD_REQUEST),
-    PASSWORD_INVALID(3009, MessageKeys.PASSWORD_INVALID, HttpStatus.BAD_REQUEST);
+    PASSWORD_INVALID(3009, MessageKeys.PASSWORD_INVALID, HttpStatus.BAD_REQUEST),
+    
+    // --- SCRUMBOARD (4000-4999)
+    SCRUMBOARD_CHECKLIST_INCOMPLETE(4000, MessageKeys.CARD_CHECKLIST_INCOMPLETE, HttpStatus.BAD_REQUEST);
 
     private final int code;
     private final String message;

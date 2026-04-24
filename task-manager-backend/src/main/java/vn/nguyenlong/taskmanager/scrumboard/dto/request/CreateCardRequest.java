@@ -20,6 +20,7 @@ public class CreateCardRequest {
 
     private String description;
     private String date;
+    private String status;
 
     @NotNull(message = MessageKeys.LANE_ID_REQUIRED)
     private Long laneId;
@@ -37,6 +38,7 @@ public class CreateCardRequest {
         private String title;
         private String description;
         private String date;
+        private String status;
         private Long laneId;
         private List<Long> memberIds;
         private List<Long> labelIds;
@@ -45,13 +47,14 @@ public class CreateCardRequest {
         public CreateCardRequestBuilder title(String title) { this.title = title; return this; }
         public CreateCardRequestBuilder description(String description) { this.description = description; return this; }
         public CreateCardRequestBuilder date(String date) { this.date = date; return this; }
+        public CreateCardRequestBuilder status(String status) { this.status = status; return this; }
         public CreateCardRequestBuilder laneId(Long laneId) { this.laneId = laneId; return this; }
         public CreateCardRequestBuilder memberIds(List<Long> memberIds) { this.memberIds = memberIds; return this; }
         public CreateCardRequestBuilder labelIds(List<Long> labelIds) { this.labelIds = labelIds; return this; }
         public CreateCardRequestBuilder checklistItems(List<String> checklistItems) { this.checklistItems = checklistItems; return this; }
 
         public CreateCardRequest build() {
-            return new CreateCardRequest(title, description, date, laneId, memberIds, labelIds, checklistItems);
+            return new CreateCardRequest(title, description, date, status, laneId, memberIds, labelIds, checklistItems);
         }
     }
 }

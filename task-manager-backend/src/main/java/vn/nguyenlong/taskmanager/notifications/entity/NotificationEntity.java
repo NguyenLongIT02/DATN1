@@ -15,41 +15,41 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
 @Entity
-@Table(name = "tbl_notification")
+@Table(name = "tbl_thong_bao")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class NotificationEntity extends EntityBase {
 
-    @Column(name = "type", nullable = false)
+    @Column(name = "loai", nullable = false)
     private String type;
 
-    @Column(name = "title", nullable = false)
+    @Column(name = "tieu_de", nullable = false)
     private String title;
 
-    @Column(name = "message", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "noi_dung", nullable = false, columnDefinition = "TEXT")
     private String message;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
+    @JoinColumn(name = "nguoi_dung_id", nullable = false)
     private User user;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "board_id")
+    @JoinColumn(name = "bang_id")
     @OnDelete(action = OnDeleteAction.CASCADE)
     private BoardEntity board;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "card_id")
+    @JoinColumn(name = "the_id")
     @OnDelete(action = OnDeleteAction.CASCADE)
     private CardEntity card;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "actor_id", nullable = false)
+    @JoinColumn(name = "nguoi_thuc_hien_id", nullable = false)
     private User actor;
 
-    @Column(name = "is_read")
+    @Column(name = "da_doc")
     private Boolean isRead;
 
     @JdbcTypeCode(SqlTypes.JSON)

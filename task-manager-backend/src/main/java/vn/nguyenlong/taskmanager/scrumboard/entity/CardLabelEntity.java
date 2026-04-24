@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "tbl_card_label")
+@Table(name = "tbl_the_nhan")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -17,12 +17,12 @@ public class CardLabelEntity {
 
     @Id
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "card_id", nullable = false)
+    @JoinColumn(name = "the_id", nullable = false)
     @org.hibernate.annotations.OnDelete(action = org.hibernate.annotations.OnDeleteAction.CASCADE)
     private CardEntity card;
 
     @Id
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "label_id", nullable = false)
+    @JoinColumn(name = "nhan_id", nullable = false)
     private LabelEntity label;
 }

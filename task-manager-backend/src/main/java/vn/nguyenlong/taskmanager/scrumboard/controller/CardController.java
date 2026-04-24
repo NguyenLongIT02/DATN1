@@ -171,7 +171,7 @@ public class CardController {
         
         cardService.deleteCard(id);
 
-        activityLogService.logActivity(boardId, null, userId, "DELETE_CARD", "Deleted card ID: " + id);
+        activityLogService.logActivity(boardId, null, userId, "DELETE_CARD", "đã xóa thẻ ID: " + id);
 
         return ResponseUtil.ok(HttpStatus.OK.value(),
                 translateMessage.translate(MessageKeys.CARD_DELETE_SUCCESS));

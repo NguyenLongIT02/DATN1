@@ -8,7 +8,7 @@ import lombok.Setter;
 import vn.nguyenlong.taskmanager.core.auth.entity.User;
 
 @Entity
-@Table(name = "tbl_card_member")
+@Table(name = "tbl_thanh_vien_the")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -18,12 +18,12 @@ public class CardMemberEntity {
 
     @Id
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "card_id", nullable = false)
+    @JoinColumn(name = "the_id", nullable = false)
     @org.hibernate.annotations.OnDelete(action = org.hibernate.annotations.OnDeleteAction.CASCADE)
     private CardEntity card;
 
     @Id
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
+    @JoinColumn(name = "nguoi_dung_id", nullable = false)
     private User user;
 }

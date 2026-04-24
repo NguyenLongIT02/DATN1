@@ -47,7 +47,7 @@ public class ChecklistItemService {
         Long boardId = card.getList().getBoard().getId();
         Long userId = SecurityContextUtils.getCurrentUserId();
         
-        activityLogService.logActivity(boardId, cardId, userId, "CHECKLIST_ADDED", "added checklist item: " + title);
+        activityLogService.logActivity(boardId, cardId, userId, "CHECKLIST_ADDED", "đã thêm mục kiểm tra: " + title);
         webSocketBroadcastService.broadcastCardChecklistUpdated(boardId, cardId, getChecklistByCardId(cardId));
         
         return scrumboardMapper.toChecklistDto(savedItem);
@@ -64,9 +64,9 @@ public class ChecklistItemService {
         Long boardId = updatedItem.getCard().getList().getBoard().getId();
         Long userId = SecurityContextUtils.getCurrentUserId();
         
-        String action = updatedItem.isChecked() ? "completed" : "uncompleted";
+        String action = updatedItem.isChecked() ? "đã hoàn thành" : "đã bỏ chọn";
         activityLogService.logActivity(boardId, cardId, userId, "CHECKLIST_TOGGLE", 
-                action + " checklist item: " + updatedItem.getTitle());
+                action + " mục kiểm tra: " + updatedItem.getTitle());
         webSocketBroadcastService.broadcastCardChecklistUpdated(boardId, cardId, getChecklistByCardId(cardId));
         
         return scrumboardMapper.toChecklistDto(updatedItem);

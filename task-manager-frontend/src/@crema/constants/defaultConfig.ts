@@ -9,7 +9,7 @@ import {
 } from "./AppEnums";
 
 export const appThemeFont = {
-  family: ["Be Vietnam", "sans-serif"].join(","),
+  family: ["Poppins", "sans-serif"].join(","),
   weight: {
     light: Fonts.LIGHT,
     regular: Fonts.REGULAR,
@@ -182,10 +182,10 @@ const defaultConfig = {
   },
 
   locale: {
-    languageId: "english",
-    locale: "en",
-    name: "English",
-    icon: "us",
+    languageId: "vietnamese",
+    locale: "vi",
+    name: "Tiếng Việt",
+    icon: "vn",
   },
   themeStyle: ThemeStyle.STANDARD,
   direction: LayoutDirection.LTR,

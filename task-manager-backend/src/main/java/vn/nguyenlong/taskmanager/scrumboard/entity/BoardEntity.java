@@ -11,14 +11,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "tbl_board")
+@Table(name = "tbl_bang_cong_viec")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class BoardEntity extends EntityBase {
 
-    @Column(name = "name", nullable = false)
+    @Column(name = "ten", nullable = false)
     private String name;
 
     @OneToMany(mappedBy = "board", cascade = CascadeType.ALL, fetch = FetchType.LAZY)

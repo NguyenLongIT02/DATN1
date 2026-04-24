@@ -11,7 +11,7 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
 @Entity
-@Table(name = "tbl_activity_log")
+@Table(name = "tbl_nhat_ky_hoat_dong")
 @Data
 @Builder
 @NoArgsConstructor
@@ -19,26 +19,26 @@ import org.hibernate.annotations.OnDeleteAction;
 public class ActivityLogEntity extends EntityBase {
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "board_id", nullable = false)
+    @JoinColumn(name = "bang_id", nullable = false)
     @OnDelete(action = OnDeleteAction.CASCADE)
     private BoardEntity board;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "card_id")
+    @JoinColumn(name = "the_id")
     @OnDelete(action = OnDeleteAction.SET_NULL)
     private CardEntity card; // Can be null if board-level activity
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "actor_id")
+    @JoinColumn(name = "nguoi_thuc_hien_id")
     private User actor;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
+    @JoinColumn(name = "nguoi_dung_id")
     private User user;
 
-    @Column(name = "action_type", nullable = false)
+    @Column(name = "loai_hanh_dong", nullable = false)
     private String actionType; // e.g., "CREATE_CARD", "MOVE_CARD", "UPDATE_DESC", "ADD_COMMENT"
 
-    @Column(name = "description", columnDefinition = "TEXT", nullable = false)
+    @Column(name = "mo_ta", columnDefinition = "TEXT", nullable = false)
     private String description; // e.g., "moved card from To Do to In Progress"
 }

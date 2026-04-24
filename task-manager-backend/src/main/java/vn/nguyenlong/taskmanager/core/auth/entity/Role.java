@@ -10,10 +10,10 @@ import vn.nguyenlong.taskmanager.core.util.EntityBase;
 @Getter
 @Setter
 @Entity
-@Table(name = "tbl_role")
+@Table(name = "tbl_vai_tro")
 public class Role extends EntityBase implements GrantedAuthority {
 
-    @Column(nullable = false,name = "name", unique = true, length = 50)
+    @Column(name = "ten", nullable = false, unique = true, length = 50)
     @Enumerated(EnumType.STRING)
     private RoleType name;
 

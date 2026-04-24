@@ -102,7 +102,7 @@ const BoardDetailView: React.FC<BoardDetailViewProps> = ({
       setSelectedCard((prev) => {
         if (prev && prev.id.toString() === cardIdStr) {
           setAddCardOpen(false);
-          infoViewActionsContext.showMessage("The card you were viewing has been deleted by another user.");
+          infoViewActionsContext.showMessage("Thẻ bạn đang xem đã bị người dùng khác xóa.");
           return null;
         }
         return prev;
@@ -352,7 +352,7 @@ const BoardDetailView: React.FC<BoardDetailViewProps> = ({
       boardData?.lanes?.find((item) => Number(item.id) === normalizedListId) ||
       null;
     if (!selectedList) {
-      showOperationErrorNotification("add card", "Cannot find the selected list");
+      showOperationErrorNotification("add card", "Không tìm thấy cột được chọn");
       return;
     }
     setList(selectedList);
@@ -374,7 +374,7 @@ const BoardDetailView: React.FC<BoardDetailViewProps> = ({
         if (setData) setData(updatedBoard);
         showListCreatedNotification(name);
       })
-      .catch((error) => showOperationErrorNotification("add list", error.message));
+      .catch((error) => showOperationErrorNotification("thêm danh sách", error?.message || "Đã có lỗi xảy ra"));
   };
 
   const getCardById = (lane: CardListObjType, cardId: number) => {
@@ -446,7 +446,8 @@ const BoardDetailView: React.FC<BoardDetailViewProps> = ({
         }
       })
       .catch((error) => {
-        showOperationErrorNotification("move card", error.message || "Failed to move card");
+        const errorMessage = error?.message || (typeof error === 'string' ? error : "Đã có lỗi xảy ra");
+        showOperationErrorNotification("di chuyển thẻ", errorMessage);
         if (!isConnected) setRefreshTrigger((prev) => prev + 1);
       });
   };
@@ -466,7 +467,7 @@ const BoardDetailView: React.FC<BoardDetailViewProps> = ({
         if (setData) setData(updatedBoard);
         showListUpdatedNotification(newListName || "List");
       })
-      .catch((error) => showOperationErrorNotification("update list", error.message));
+      .catch((error) => showOperationErrorNotification("cập nhật danh sách", error?.message || "Đã có lỗi xảy ra"));
   };
 
   const onDeleteSelectedList = (laneId: number) => {
@@ -477,7 +478,7 @@ const BoardDetailView: React.FC<BoardDetailViewProps> = ({
           list: boardDetail.list.filter((l) => l.id !== laneId),
         };
         if (setData) setData(updatedBoard);
-        infoViewActionsContext.showMessage("List Deleted Successfully!");
+        infoViewActionsContext.showMessage("Xóa danh sách thành công!");
       })
       .catch((error) => infoViewActionsContext.fetchError(error.message));
   };

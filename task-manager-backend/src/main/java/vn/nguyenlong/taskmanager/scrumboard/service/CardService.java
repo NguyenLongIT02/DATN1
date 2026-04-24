@@ -85,6 +85,7 @@ public class CardService {
         card.setTitle(request.getTitle());
         card.setDescription(request.getDescription());
         card.setList(list);
+        card.setStatus(request.getStatus() != null ? request.getStatus() : list.getName());
         
         if (request.getDate() != null && !request.getDate().isEmpty()) {
             try {
@@ -160,6 +161,12 @@ public class CardService {
             card.setList(list);
         }
         
+        String targetStatus = request.getStatus() != null ? request.getStatus() : (card.getList() != null ? card.getList().getName() : card.getStatus());
+        validateChecklistItems(card, targetStatus);
+
+        if (request.getStatus() != null) {
+            card.setStatus(request.getStatus());
+        }
         CardEntity updatedCard = cardRepository.save(card);
         
         // Update members if provided
@@ -185,7 +192,12 @@ public class CardService {
         
         Long oldListId = card.getList().getId();
         String oldListName = card.getList().getName();
+        
+        // Validate checklist if moving to main statuses
+        validateChecklistItems(card, newList.getName());
+        
         card.setList(newList);
+        card.setStatus(newList.getName());
         CardEntity updatedCard = cardRepository.save(card);
         CardDto cardDto = scrumboardMapper.toCardDto(updatedCard);
         
@@ -298,6 +310,26 @@ public class CardService {
         // Add new labels
         if (!labelIds.isEmpty()) {
             addLabelsToCard(cardId, labelIds);
+        }
+    }
+
+    private void validateChecklistItems(CardEntity card, String status) {
+        if (status == null) return;
+        
+        String normalizedStatus = status.toLowerCase().trim();
+        // Kiểm tra 2 trạng thái chính: "đang làm" và "hoàn thành"
+        if (normalizedStatus.equals("đang làm") || normalizedStatus.equals("hoàn thành")) {
+            // Load lại checklist để đảm bảo dữ liệu mới nhất
+            List<ChecklistItemEntity> checklist = checklistItemRepository.findByCardId(card.getId());
+            
+            if (checklist != null && !checklist.isEmpty()) {
+                boolean hasUnfinished = checklist.stream().anyMatch(item -> !item.isChecked());
+                if (hasUnfinished) {
+                    throw new vn.nguyenlong.taskmanager.core.exception.AppException(
+                        vn.nguyenlong.taskmanager.core.exception.ErrorCode.SCRUMBOARD_CHECKLIST_INCOMPLETE
+                    );
+                }
+            }
         }
     }
 }

@@ -11,17 +11,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "tbl_label")
+@Table(name = "tbl_nhan")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class LabelEntity extends EntityBase {
 
-    @Column(name = "name", nullable = false)
+    @Column(name = "ten", nullable = false)
     private String name;
 
-    @Column(name = "color", nullable = false)
+    @Column(name = "mau_sac", nullable = false)
     private String color;
 
     @OneToMany(mappedBy = "label", cascade = CascadeType.ALL, fetch = FetchType.LAZY)

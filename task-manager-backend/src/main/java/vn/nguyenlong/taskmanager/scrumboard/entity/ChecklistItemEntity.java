@@ -5,7 +5,7 @@ import lombok.*;
 import vn.nguyenlong.taskmanager.core.util.EntityBase;
 
 @Entity
-@Table(name = "tbl_card_checklist")
+@Table(name = "tbl_muc_kiem_tra")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -13,14 +13,14 @@ import vn.nguyenlong.taskmanager.core.util.EntityBase;
 @Builder
 public class ChecklistItemEntity extends EntityBase {
 
-    @Column(name = "title", nullable = false)
+    @Column(name = "tieu_de", nullable = false)
     private String title;
 
-    @Column(name = "is_checked", nullable = false)
+    @Column(name = "da_hoan_thanh", nullable = false)
     private boolean checked = false;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "card_id", nullable = false)
+    @JoinColumn(name = "the_id", nullable = false)
     @org.hibernate.annotations.OnDelete(action = org.hibernate.annotations.OnDeleteAction.CASCADE)
     private CardEntity card;
 }

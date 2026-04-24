@@ -17,30 +17,30 @@ import java.util.Set;
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
-@Table(name = "tbl_user")
+@Table(name = "tbl_nguoi_dung")
 public class User extends EntityBase implements UserDetails {
 
-    @Column(nullable = false, unique = true, length = 50)
+    @Column(name = "ten_dang_nhap", nullable = false, unique = true, length = 50)
     private String username;
 
-    @Column(nullable = false, unique = true, length = 100)
+    @Column(name = "email", nullable = false, unique = true, length = 100)
     private String email;
 
-    @Column(nullable = false)
+    @Column(name = "mat_khau", nullable = false)
     private String password;
 
-    @Column(length = 100)
+    @Column(name = "ho_ten", length = 100)
     private String fullName;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(name = "anh_dai_dien", columnDefinition = "TEXT")
     private String profileImageUrl;
 
-    @Column(nullable = false)
+    @Column(name = "da_xac_minh", nullable = false)
     @Builder.Default
     private Boolean isVerified = false;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(name = "trang_thai", nullable = false)
     private AccountStatus status;
 
     @Transient

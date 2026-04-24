@@ -37,7 +37,7 @@ spring:
     show-sql: false
     hibernate:
       ddl-auto: update
-    generate-ddl: false
+    generate-ddl: true
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     open-in-view: false
   messages:

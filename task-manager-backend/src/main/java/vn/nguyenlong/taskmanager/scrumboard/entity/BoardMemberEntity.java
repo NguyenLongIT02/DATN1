@@ -12,7 +12,7 @@ import vn.nguyenlong.taskmanager.core.auth.entity.User;
 import java.time.Instant;
 
 @Entity
-@Table(name = "tbl_board_member")
+@Table(name = "tbl_thanh_vien_bang")
 @Getter
 @Setter
 @Builder
@@ -21,25 +21,25 @@ import java.time.Instant;
 public class BoardMemberEntity extends EntityBase {
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "board_id", nullable = false)
+    @JoinColumn(name = "bang_id", nullable = false)
     private BoardEntity board;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
+    @JoinColumn(name = "nguoi_dung_id", nullable = false)
     private User user;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "board_role_id")
+    @JoinColumn(name = "vai_tro_id")
     private BoardRoleEntity boardRole;
 
-    @Column(name = "status", length = 20)
+    @Column(name = "trang_thai", length = 20)
     @Builder.Default
     private String status = "active";
 
-    @Column(name = "joined_at")
+    @Column(name = "ngay_gia_nhap")
     private Instant joinedAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "invited_by")
+    @JoinColumn(name = "nguoi_moi_id")
     private User invitedBy;
 }

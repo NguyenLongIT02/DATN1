@@ -76,6 +76,7 @@ export const StyledScrumListIcon = styled.div`
   gap: 20px;
 
   & svg {
+    color: white;
     transition: all 0.2s ease;
     cursor: pointer;
     padding: 10px;
@@ -94,6 +95,7 @@ export const StyledScrumListIcon = styled.div`
   }
 
   & svg:first-child {
+    color: white;
     cursor: default;
     font-size: 30px;
     min-width: 50px;

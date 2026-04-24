@@ -12,12 +12,12 @@ import vn.nguyenlong.taskmanager.core.util.EntityBase;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "tbl_user_role")
+@Table(name = "tbl_nguoi_dung_vai_tro")
 public class UserRole extends EntityBase {
 
-    @Column(name = "user_id", nullable = false)
+    @Column(name = "nguoi_dung_id", nullable = false)
     private Long userId;
 
-    @Column(name = "role_id", nullable = false)
+    @Column(name = "vai_tro_id", nullable = false)
     private Long roleId;
 }

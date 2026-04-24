@@ -19,6 +19,7 @@ public class CardDto {
     private String date;
     private List<CommentDto> comments;
     private String desc;
+    private String status;
     private List<MemberDto> members;
     private List<ChecklistDto> checkedList;
     private Long laneId;

@@ -12,24 +12,27 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "tbl_card")
+@Table(name = "tbl_the_cong_viec")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class CardEntity extends EntityBase {
 
-    @Column(name = "title", nullable = false)
+    @Column(name = "tieu_de", nullable = false)
     private String title;
 
-    @Column(name = "description", columnDefinition = "TEXT")
+    @Column(name = "mo_ta", columnDefinition = "TEXT")
     private String description;
 
-    @Column(name = "date")
+    @Column(name = "ngay_het_han")
     private Instant date;
 
+    @Column(name = "trang_thai")
+    private String status;
+
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "laneId")
+    @JoinColumn(name = "cot_id")
     private ListEntity list;
 
     @OneToMany(mappedBy = "card", cascade = CascadeType.ALL, fetch = FetchType.LAZY)

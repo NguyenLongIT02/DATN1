@@ -11,38 +11,38 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "tbl_auth_token")
+@Table(name = "tbl_ma_xac_thuc")
 public class Token {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "refresh_token_uuid", nullable = false, unique = true)
+    @Column(name = "ma_refresh_token_uuid", nullable = false, unique = true)
     private String refreshTokenUuid;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
+    @JoinColumn(name = "nguoi_dung_id", nullable = false)
     private User user;
 
-    @Column(name = "device_type", length = 50)
+    @Column(name = "loai_thiet_bi", length = 50)
     private String deviceType;
 
-    @Column(name = "device_id", nullable = false)
+    @Column(name = "ma_thiet_bi", nullable = false)
     private String deviceId;
 
-    @Column(name = "revoked", nullable = false)
+    @Column(name = "da_thu_hoi", nullable = false)
     @Builder.Default
     private boolean revoked = false;
 
-    @Column(name = "expired", nullable = false)
+    @Column(name = "da_het_han", nullable = false)
     @Builder.Default
     private boolean expired = false;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "ngay_tao", nullable = false, updatable = false)
     private Instant createdAt;
 
-    @Column(name = "expires_at", nullable = false)
+    @Column(name = "ngay_het_han", nullable = false)
     private Instant expiresAt;
 
     @PrePersist
