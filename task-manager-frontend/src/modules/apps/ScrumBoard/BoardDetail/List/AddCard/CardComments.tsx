@@ -49,22 +49,22 @@ const CardComments: React.FC<CardCommentsProps> = ({
         })}
         key={index}
       >
-        {item.sender.avatar ? (
+        {item.userAvatar ? (
           <StyledCommentAvatar
-            src={item.sender.avatar}
+            src={item.userAvatar}
             className="scrum-board-card-comment-item-user-avatar"
           />
         ) : (
           <StyledCommentAvatar className="scrum-board-card-comment-item-user-avatar">
-            {item.sender.name.charAt(0).toUpperCase()}
+            {item.userFullName ? item.userFullName.charAt(0).toUpperCase() : item.username?.charAt(0).toUpperCase()}
           </StyledCommentAvatar>
         )}
         <StyledCommentItemContent className="scrum-board-card-comment-item-user-content">
           <StyledCommentItemDate className="scrum-board-card-comment-item-user-date">
-            {item.date}
+            {new Date(item.createdAt).toLocaleString()}
           </StyledCommentItemDate>
           <StyledCardCommentArea>
-            <p>{item.comment}</p>
+            <p>{item.content}</p>
           </StyledCardCommentArea>
         </StyledCommentItemContent>
       </StyledCommentCellWrapper>
@@ -84,7 +84,7 @@ const CardComments: React.FC<CardCommentsProps> = ({
           <StyledScrumBoardCardComment>
             {safeComments.map((item, index) => {
               // Validate comment object
-              if (!item || !item.sender) {
+              if (!item || !item.content) {
                 console.warn("Skipping invalid comment:", item);
                 return null;
               }
@@ -92,7 +92,7 @@ const CardComments: React.FC<CardCommentsProps> = ({
                 item,
                 index,
                 index > 0 &&
-                  safeComments[index - 1]?.sender?.id === item.sender.id
+                  safeComments[index - 1]?.userId === item.userId
               );
             })}
           </StyledScrumBoardCardComment>
@@ -102,7 +102,12 @@ const CardComments: React.FC<CardCommentsProps> = ({
       <StyledCardCommentFooter>
         <TextArea
           autoSize={{ minRows: 1, maxRows: 2 }}
-          // onKeyDown={onAddComment}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              onAddComment();
+            }
+          }}
           value={comment}
           placeholder={messages["common.pressEnter"] as string}
           onChange={(e) => setComment(e.target.value)}

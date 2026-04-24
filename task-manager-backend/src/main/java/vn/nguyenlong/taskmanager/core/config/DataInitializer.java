@@ -3,7 +3,11 @@ package vn.nguyenlong.taskmanager.core.config;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import vn.nguyenlong.taskmanager.core.auth.entity.Role;
@@ -14,8 +18,18 @@ import vn.nguyenlong.taskmanager.core.auth.enums.RoleType;
 import vn.nguyenlong.taskmanager.core.auth.repository.RoleRepository;
 import vn.nguyenlong.taskmanager.core.auth.repository.UserRepository;
 import vn.nguyenlong.taskmanager.core.auth.repository.UserRoleRepository;
-import vn.nguyenlong.taskmanager.scrumboard.entity.LabelEntity;
-import vn.nguyenlong.taskmanager.scrumboard.repository.LabelRepository;
+import vn.nguyenlong.taskmanager.scrumboard.entity.*;
+import vn.nguyenlong.taskmanager.scrumboard.repository.*;
+import vn.nguyenlong.taskmanager.notifications.repository.NotificationRepository;
+import vn.nguyenlong.taskmanager.notifications.entity.NotificationEntity;
+
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
 
 
 @Component
@@ -26,23 +40,102 @@ public class DataInitializer implements CommandLineRunner {
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
+    private final CardRepository cardRepository;
+    private final ActivityLogRepository activityLogRepository;
+    private final CommentRepository commentRepository;
+    private final ChecklistItemRepository checklistItemRepository;
+    private final AttachmentRepository attachmentRepository;
+    private final CardLabelRepository cardLabelRepository;
+    private final CardMemberRepository cardMemberRepository;
     private final PasswordEncoder passwordEncoder;
     private final LabelRepository labelRepository;
+    private final BoardRepository boardRepository;
+    private final ListRepository listRepository;
+    private final BoardRoleRepository boardRoleRepository;
+    private final BoardMemberRepository boardMemberRepository;
+    private final NotificationRepository notificationRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     @Override
     @Transactional
     public void run(String... args) {
         log.info("================================================================================");
-        log.info("Starting Data Initialization...");
+        log.info("Starting Full System Cleanup & Data Initialization...");
         log.info("================================================================================");
 
-        initializeRoles();
-        initializeAdminUser();
-        initializeLabels();
+        // 0. Kiểm tra xem đã có dữ liệu dự án chưa
+        long boardCount = boardRepository.count();
+        long cardCount = cardRepository.count();
+        long userCount = userRepository.count();
+        
+        log.info("Current Database Status: {} boards, {} cards, {} users found.", boardCount, cardCount, userCount);
+
+        if (boardCount > 0 || userCount > 2) {
+            log.info(">>> DATA PRESERVATION ACTIVE: Found existing data ({} boards, {} users). Skipping initialization.", boardCount, userCount);
+            log.info(">>> Your changes are safe and will NOT be reset.");
+            log.info("================================================================================");
+            return;
+        }
+
+        // 1. Thiết lập System Authentication để Audit ghi nhận là 'system'
+        UsernamePasswordAuthenticationToken systemAuth = new UsernamePasswordAuthenticationToken(
+                "system", null, java.util.Collections.singletonList(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_SYSTEM")));
+        SecurityContextHolder.getContext().setAuthentication(systemAuth);
+
+        try {
+            log.info("Database is empty. Starting professional data seeding...");
+            
+            // 1. Reset triệt để (chỉ chạy khi DB trống để đảm bảo ID bắt đầu từ 1)
+            resetAllData();
+            
+            // 2. Nạp các vai trò, người dùng và dữ liệu mẫu
+            initializeRoles();
+            initializeAdminUser();
+            initializeLabels();
+            initializeDemoData();
+            
+            log.info("✓ Initial seeding completed successfully.");
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
 
         log.info("================================================================================");
-        log.info("Data Initialization Completed Successfully");
+        log.info("System is now Clean, Professional and Ready for Demo!");
         log.info("================================================================================");
+    }
+
+    private void resetAllData() {
+        log.info("Full Clean Reset: Clearing all data and resetting IDs to 1...");
+        try {
+
+            String[] tables = {
+                "tbl_card_checklist",
+                "tbl_comment",
+                "tbl_attachment",
+                "tbl_card_member",
+                "tbl_card_label",
+                "tbl_card",
+                "tbl_list",
+                "tbl_board_member",
+                "tbl_board_role",
+                "tbl_auth_token",
+                "tbl_board",
+                "tbl_label",
+                "tbl_user_role",
+                "tbl_role"
+            };
+            
+            for (String table : tables) {
+                jdbcTemplate.execute("TRUNCATE TABLE " + table + " RESTART IDENTITY CASCADE");
+            }
+            
+            // Dọn dẹp cả bảng user và reset ID về 1 (Sẽ xóa cả nguyenlong, nhưng initializeAdminUser sẽ tạo lại ngay)
+            jdbcTemplate.execute("TRUNCATE TABLE tbl_user RESTART IDENTITY CASCADE");
+            
+            log.info("✓ Database is clean. All IDs (including Users) reset to 1.");
+        } catch (Exception e) {
+            log.error("Error during database reset: {}", e.getMessage());
+        }
     }
 
     /**
@@ -51,7 +144,6 @@ public class DataInitializer implements CommandLineRunner {
     private void initializeRoles() {
         log.info("Checking roles...");
 
-        // Check each role individually to prevent duplicates
         if (roleRepository.findByName(RoleType.ADMIN) == null) {
             log.info("ADMIN role not found. Creating ADMIN role...");
             Role adminRole = new Role();
@@ -83,59 +175,53 @@ public class DataInitializer implements CommandLineRunner {
      * Initialize default admin user if it doesn't exist
      */
     private void initializeAdminUser() {
-        log.info("Checking admin user...");
+        log.info("Ensuring account 'nguyenlong' has ADMIN permissions...");
 
-        // Check if admin user already exists
-        if (userRepository.findByUsername("admin").isPresent()) {
-            log.info("Admin user already exists. Skipping admin user initialization.");
-            return;
-        }
+        // 1. Tìm hoặc tạo tài khoản nguyenlong
+        User user = userRepository.findByUsername("nguyenlong").orElseGet(() -> {
+            log.info("Account 'nguyenlong' missing. Creating now...");
+            User u = User.builder()
+                    .username("nguyenlong")
+                    .email("vinhlongnguyen0210@gmail.com")
+                    .password(passwordEncoder.encode("long@12345"))
+                    .fullName("Nguyen Long")
+                    .isVerified(true)
+                    .status(AccountStatus.ACTIVE)
+                    .build();
+            u.setCreatedBy("system"); u.setUpdatedBy("system");
+            return userRepository.save(u);
+        });
 
-        log.info("No admin user found. Creating default admin user...");
-
-        // Get ADMIN role
+        // 2. Luôn đảm bảo tài khoản này có quyền ADMIN
         Role adminRole = roleRepository.findByName(RoleType.ADMIN);
-        if (adminRole == null) {
-            log.error("ADMIN role not found! Cannot create admin user.");
-            log.error("Please ensure roles are initialized first.");
-            return;
+        if (adminRole != null) {
+            // Kiểm tra xem đã có link trong tbl_user_role chưa
+            if (userRoleRepository.findByUserIdAndRoleId(user.getId(), adminRole.getId()).isEmpty()) {
+                UserRole ur = UserRole.builder()
+                        .userId(user.getId())
+                        .roleId(adminRole.getId())
+                        .build();
+                ur.setCreatedBy("system"); ur.setUpdatedBy("system");
+                userRoleRepository.save(ur);
+                log.info("✓ ADMIN role linked to 'nguyenlong'");
+            }
         }
 
-        // Create admin user
-        User adminUser = User.builder()
-                .username("admin")
-                .email("admin@taskmanager.com")
-                .password(passwordEncoder.encode("admin123"))
-                .fullName("System Administrator")
-                .isVerified(true)
-                .status(AccountStatus.ACTIVE)
-                .build();
-        
-        adminUser.setCreatedBy("system");
-        adminUser.setUpdatedBy("system");
-        
-        User savedAdmin = userRepository.save(adminUser);
-        log.info("✓ Created admin user: {} (ID: {})", savedAdmin.getUsername(), savedAdmin.getId());
-
-        // Assign ADMIN role to admin user
-        UserRole userRole = UserRole.builder()
-                .userId(savedAdmin.getId())
-                .roleId(adminRole.getId())
-                .build();
-        
-        userRole.setCreatedBy("system");
-        userRole.setUpdatedBy("system");
-        
-        userRoleRepository.save(userRole);
-        log.info("✓ Assigned ADMIN role to admin user");
-
-        log.info("Default admin user initialized successfully");
-        log.info("Admin credentials:");
-        log.info("  Username: admin");
-        log.info("  Email: admin@taskmanager.com");
-        log.info("  Password: admin123");
-        log.info("IMPORTANT: Please change the default password after first login!");
+        // 3. Tạo tài khoản admin dự phòng nếu cần
+        if (userRepository.findByUsername("admin").isEmpty()) {
+            User admin = User.builder()
+                    .username("admin")
+                    .email("admin@taskmanager.com")
+                    .password(passwordEncoder.encode("admin123"))
+                    .fullName("System Administrator")
+                    .isVerified(true)
+                    .status(AccountStatus.ACTIVE)
+                    .build();
+            admin.setCreatedBy("system"); admin.setUpdatedBy("system");
+            userRepository.save(admin);
+        }
     }
+
 
     /**
      * Initialize default labels if they don't exist
@@ -175,5 +261,274 @@ public class DataInitializer implements CommandLineRunner {
         }
 
         log.info("Label initialization completed. Total labels: {}", labelRepository.count());
+    }
+
+    /**
+     * Initialize demo data with 40 users and 5 big projects
+     */
+    @Transactional
+    private void initializeDemoData() {
+        log.info("Checking demo data...");
+
+        // 1. Dọn dẹp: Xóa các user clone nếu tồn tại (Tìm theo email có chứa 'clone' hoặc 'datn.com')
+        userRepository.findAll().stream()
+                .filter(u -> u.getEmail().contains("clone") || u.getEmail().contains("datn.com"))
+                .forEach(u -> {
+                    boardMemberRepository.deleteByUserId(u.getId());
+                    userRoleRepository.deleteByUserId(u.getId());
+                    userRepository.delete(u);
+                    log.info("🗑 Đã xóa tài khoản clone: {}", u.getEmail());
+                });
+
+        log.info("Starting to seed demo data (40 users, 5 projects)...");
+        log.info("Starting professional demo data seeding...");
+
+        String[] userNames = {
+            "minhnguyen", "hoanganh", "quanghuy", "tuananh", "thanhdat", "ductrung", "phuonglinh", "thuyduong", "khanhlinh", "baongoc",
+            "hoanglong", "vietanh", "quynhchi", "thaison", "minhduc", "ngocmai", "ducmanh", "thuha", "anhnhat", "lananh",
+            "tienvu", "ngocanh", "vanhien", "thuytien", "minhthanh", "hongphuc", "vinhquang", "thanhtung", "minhquan", "duykhuong",
+            "anhquan", "trungduc", "hailong", "ngoctram", "thuychi", "vananh", "thanhha", "minhtuan", "ngockhoa", "baochau"
+        };
+
+        // 1. Lấy hoặc Tạo tài khoản nguyenlong (Chủ dự án)
+        User longNguyen = userRepository.findByUsername("nguyenlong")
+                .orElseGet(() -> {
+                    User u = User.builder()
+                            .username("nguyenlong")
+                            .email("vinhlongnguyen0210@gmail.com")
+                            .password(passwordEncoder.encode("long@12345"))
+                            .fullName("Nguyen Long")
+                            .isVerified(true)
+                            .status(AccountStatus.ACTIVE)
+                            .build();
+                    u.setCreatedBy("system"); u.setUpdatedBy("system");
+                    User saved = userRepository.save(u);
+                    
+                    Role adminRole = roleRepository.findByName(RoleType.ADMIN);
+                    if (adminRole != null) {
+                        UserRole ur = UserRole.builder().userId(saved.getId()).roleId(adminRole.getId()).build();
+                        ur.setCreatedBy("system"); ur.setUpdatedBy("system");
+                        userRoleRepository.save(ur);
+                    }
+                    return saved;
+                });
+
+        // 2. Tạo 40 Users Demo (Tối ưu tốc độ mã hóa mật khẩu)
+        String encodedDemoPassword = passwordEncoder.encode("demo123");
+        Role userRole = roleRepository.findByName(RoleType.USER);
+        
+        List<User> users = IntStream.rangeClosed(1, 40)
+                .mapToObj(i -> {
+                    String username = userNames[i - 1];
+                    return userRepository.findByUsername(username).orElseGet(() -> {
+                        User u = User.builder()
+                                .username(username)
+                                .email(username + "@task.com")
+                                .password(encodedDemoPassword)
+                                .fullName(username)
+                                .isVerified(true)
+                                .status(AccountStatus.ACTIVE)
+                                .build();
+                        u.setCreatedBy("system"); u.setUpdatedBy("system");
+                        User saved = userRepository.save(u);
+                        
+                        if (userRole != null) {
+                            UserRole ur = UserRole.builder().userId(saved.getId()).roleId(userRole.getId()).build();
+                            ur.setCreatedBy("system"); ur.setUpdatedBy("system");
+                            userRoleRepository.save(ur);
+                        }
+                        return saved;
+                    });
+                }).collect(Collectors.toList());
+
+        String[] projectNames = {
+            "Website Đặt Đồ Ăn Nhanh (FastFood)",
+            "Website Bán Xe Điện",
+            "Website Đặt Lịch Khám Bệnh",
+            "Web Quản Lý Xây Nhà Trọn Gói (FULLBD)",
+            "Website Bán Xe Ô Tô"
+        };
+
+        String[][] tasksDone = {
+            {"Phân tích yêu cầu (menu, giỏ hàng, thanh toán)", "Thiết kế UI/UX", "Thiết kế database (user, product, order)"},
+            {"Xác định chức năng (lọc xe, xem chi tiết)", "Thiết kế giao diện", "Thiết kế DB (car, brand, user)"},
+            {"Phân tích (doctor, lịch khám, bệnh nhân)", "Thiết kế DB (doctor, appointment)", "Thiết kế UI"},
+            {"Xác định nghiệp vụ (dịch vụ, hợp đồng)", "Thiết kế DB (project, customer, service)", "Thiết kế dashboard"},
+            {"Phân tích chức năng (xem xe, đặt lịch lái thử)", "Thiết kế UI/UX", "Thiết kế DB (car, order, user)"}
+        };
+
+        String[][] tasksDoing = {
+            {"Xây dựng API backend (đặt hàng, login)", "Làm frontend (hiển thị menu, giỏ hàng)"},
+            {"API quản lý xe", "Trang danh sách + chi tiết xe"},
+            {"API đặt lịch", "Trang chọn bác sĩ + thời gian"},
+            {"API quản lý dự án", "Theo dõi tiến độ thi công"},
+            {"API quản lý xe", "Trang chi tiết xe"}
+        };
+
+        String[][] tasksToDo = {
+            {"Tích hợp thanh toán", "Test đặt hàng", "Fix bug", "Deploy website"},
+            {"Tính năng tìm kiếm & filter", "Test hiển thị", "Tối ưu performance", "Deploy"},
+            {"Xử lý xung đột lịch", "Test đặt lịch", "Gửi email xác nhận", "Deploy"},
+            {"Quản lý chi phí", "Test nghiệp vụ", "Báo cáo thống kê", "Deploy hệ thống"},
+            {"Tính năng đặt lịch", "Test chức năng", "Fix bug", "Deploy"}
+        };
+
+        for (int i = 0; i < projectNames.length; i++) {
+            String pName = projectNames[i];
+            
+            // 2. Tạo Board mới
+            BoardEntity board = new BoardEntity();
+            board.setName(pName);
+            board.setCreatedBy("system"); board.setUpdatedBy("system");
+            BoardEntity savedBoard = boardRepository.save(board);
+
+            // 3. Tạo 2 Roles mặc định cho Board
+            BoardRoleEntity ownerRole = new BoardRoleEntity(savedBoard, "OWNER", "Owner", false, new ArrayList<>());
+            ownerRole.setCreatedBy("system"); ownerRole.setUpdatedBy("system");
+            ownerRole = boardRoleRepository.save(ownerRole);
+
+            BoardRoleEntity memberRole = new BoardRoleEntity(savedBoard, "MEMBER", "Member", true, new ArrayList<>());
+            memberRole.setCreatedBy("system"); memberRole.setUpdatedBy("system");
+            memberRole = boardRoleRepository.save(memberRole);
+
+            // 4. Gán nguyenlong làm OWNER
+            addMember(savedBoard, longNguyen, ownerRole);
+
+            // Tự động tạo 1 thông báo mẫu cho nguyenlong
+            NotificationEntity notify = new NotificationEntity();
+            notify.setUser(longNguyen);
+            notify.setTitle("Dự án mới: " + pName);
+            notify.setMessage("Bạn đã được chỉ định làm Quản trị viên (Owner) cho dự án " + pName);
+            notify.setType("ASSIGNED");
+            notify.setIsRead(false);
+            notify.setActor(longNguyen);
+            notify.setCreatedAt(Instant.now());
+            notify.setCreatedBy("system"); notify.setUpdatedBy("system");
+            notificationRepository.save(notify);
+
+            // 5. Thêm 10 Members thực tế
+            for (int j = 0; j < 10; j++) {
+                User member = users.get((i * 10 + j) % users.size());
+                if (!member.getUsername().equals(longNguyen.getUsername())) {
+                    addMember(savedBoard, member, memberRole);
+                }
+            }
+
+            // 6. Tạo đúng 3 cột: To Do, Doing, Done và nạp Card
+            String[] listNames = {"To Do", "Doing", "Done"};
+            for (int lnIdx = 0; lnIdx < listNames.length; lnIdx++) {
+                ListEntity le = new ListEntity();
+                le.setName(listNames[lnIdx]);
+                le.setBoard(savedBoard);
+                le.setCreatedBy("system"); le.setUpdatedBy("system");
+                ListEntity savedList = listRepository.save(le);
+
+                // Nạp Task khớp với cột: lnIdx 0=To Do, 1=Doing, 2=Done
+                String[] currentTasks = (lnIdx == 0) ? tasksToDo[i] : (lnIdx == 1 ? tasksDoing[i] : tasksDone[i]);
+                for (String taskTitle : currentTasks) {
+                    CardEntity card = new CardEntity();
+                    card.setTitle(taskTitle);
+                    card.setList(savedList);
+                    card.setCreatedBy("system"); card.setUpdatedBy("system");
+                    // 1. Gán Date (Hạn chót) hợp lý theo trạng thái
+                    Instant dueDate;
+                    if (lnIdx == 0) { // To Do: Tương lai (3-7 ngày tới)
+                        dueDate = Instant.now().plus(3 + (int)(Math.random() * 5), ChronoUnit.DAYS);
+                    } else if (lnIdx == 1) { // Doing: Gần hiện tại (-1 đến +2 ngày)
+                        dueDate = Instant.now().plus((int)(Math.random() * 4) - 1, ChronoUnit.DAYS);
+                    } else { // Done: Quá khứ (-5 đến -2 ngày)
+                        dueDate = Instant.now().minus(2 + (int)(Math.random() * 4), ChronoUnit.DAYS);
+                    }
+                    card.setDate(dueDate);
+                    
+                    CardEntity savedCard = cardRepository.save(card);
+
+                    // 2. Tự động tạo Checklist khớp với trạng thái cột
+                    addSampleChecklist(savedCard, lnIdx);
+
+                    // 3. Tự động gán Nhãn (Labels) ngẫu nhiên
+                    List<LabelEntity> allLabels = labelRepository.findAll();
+                    if (!allLabels.isEmpty()) {
+                        int labelCount = (int) (Math.random() * 2) + 1;
+                        for (int k = 0; k < labelCount; k++) {
+                            LabelEntity randomLabel = allLabels.get((int) (Math.random() * allLabels.size()));
+                            CardLabelEntity cl = new CardLabelEntity();
+                            cl.setCard(savedCard);
+                            cl.setLabel(randomLabel);
+                            cardLabelRepository.save(cl);
+                        }
+                    }
+
+                    // 4. Tự động gán Thành viên (Members) ngẫu nhiên
+                    int memberCount = (int) (Math.random() * 3) + 1;
+                    for (int k = 0; k < memberCount; k++) {
+                        User randomUser = users.get((int) (Math.random() * users.size()));
+                        CardMemberEntity cm = new CardMemberEntity();
+                        cm.setCard(savedCard);
+                        cm.setUser(randomUser);
+                        cardMemberRepository.save(cm);
+                    }
+                }
+            }
+            log.info("✓ Recreated project with Checklist: {}", pName);
+        }
+    }
+
+    private void addSampleChecklist(CardEntity card, int lnIdx) {
+        String title = card.getTitle().toLowerCase();
+        String[] items;
+
+        if (title.contains("phân tích")) {
+            items = new String[]{"Nghiên cứu đối thủ", "Phác thảo sơ đồ quy trình", "Chốt yêu cầu với PM"};
+        } else if (title.contains("thiết kế ui") || title.contains("giao diện")) {
+            items = new String[]{"Vẽ Wireframe", "Tạo Mockup màu sắc", "Thiết kế Prototype"};
+        } else if (title.contains("database") || title.contains("db")) {
+            items = new String[]{"Thiết kế lược đồ ERD", "Tạo bảng và quan hệ", "Tối ưu hóa Index"};
+        } else if (title.contains("api")) {
+            items = new String[]{"Thiết kế Swagger API", "Lập trình logic xử lý", "Viết Unit Test"};
+        } else if (title.contains("frontend") || title.contains("trang")) {
+            items = new String[]{"Dựng khung Layout", "Tích hợp API", "Kiểm tra Responsive"};
+        } else if (title.contains("thanh toán")) {
+            items = new String[]{"Cài đặt SDK", "Tạo luồng Sandbox", "Xử lý Webhook"};
+        } else if (title.contains("test") || title.contains("kiểm thử")) {
+            items = new String[]{"Viết Test Case", "Chạy Automation Test", "Báo cáo lỗi (Issue)"};
+        } else if (title.contains("deploy") || title.contains("triển khai")) {
+            items = new String[]{"Build dự án", "Cấu hình Docker/Nginx", "Kiểm tra môi trường Production"};
+        } else if (title.contains("bug") || title.contains("fix")) {
+            items = new String[]{"Tái hiện lỗi", "Phân tích nguyên nhân", "Viết bản vá (Patch)"};
+        } else {
+            items = new String[]{"Nghiên cứu tài liệu", "Thực hiện công việc", "Review kết quả"};
+        }
+
+        for (int i = 0; i < items.length; i++) {
+            ChecklistItemEntity item = new ChecklistItemEntity();
+            item.setCard(card);
+            item.setTitle(items[i]);
+            
+            // Xử lý tích chọn theo cột
+            if (lnIdx == 0) { // To Do
+                item.setChecked(false);
+            } else if (lnIdx == 2) { // Done
+                item.setChecked(true);
+            } else { // Doing
+                item.setChecked(i == 0); // Tích cái đầu tiên, còn lại để trống
+            }
+            
+            item.setCreatedBy("system"); item.setUpdatedBy("system");
+            checklistItemRepository.save(item);
+        }
+    }
+
+    private void addMember(BoardEntity board, User user, BoardRoleEntity role) {
+        BoardMemberEntity member = BoardMemberEntity.builder()
+                .board(board)
+                .user(user)
+                .boardRole(role)
+                .status("active")
+                .joinedAt(Instant.now())
+                .build();
+        member.setCreatedBy("system");
+        member.setUpdatedBy("system");
+        boardMemberRepository.save(member);
     }
 }

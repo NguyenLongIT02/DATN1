@@ -22,9 +22,14 @@ export const StyledScrumBoardHeader = styled.div`
 
   & h2 {
     color: ${({ theme }) => theme.palette.text.primary};
-    font-weight: ${({ theme }) => theme.font.weight.bold};
-    font-size: ${({ theme }) => theme.font.size.lg};
+    font-weight: 700;
+    font-size: 32px; /* Increased from lg */
     margin-bottom: 0;
+    letter-spacing: -0.02em;
+
+    @media screen and (min-width: ${({ theme }) => theme.breakpoints.md}px) {
+      font-size: 40px;
+    }
   }
 `;
 

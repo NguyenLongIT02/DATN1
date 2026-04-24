@@ -1,4 +1,4 @@
-import { Dropdown } from "antd";
+import { Badge, Dropdown } from "antd";
 import IntlMessages from "@crema/helpers/IntlMessages";
 import NotificationItem from "./NotificationItem";
 import { IoIosNotificationsOutline } from "react-icons/io";
@@ -11,40 +11,43 @@ import {
   StyledNotifyScrollSubmenu,
   StyledNotifyText,
 } from "./index.styled";
-import { notification } from "@crema/mockapi/fakedb";
+import { useNotificationContext } from "../../../modules/apps/context/NotificationContextProvider";
 
-const items = [
-  {
-    key: 1,
-    label: (
-      <span className="header">
-        <IntlMessages id="common.notifications" />({notification.length})
-      </span>
-    ),
-  },
-  {
-    key: 2,
-    label: (
-      <StyledNotifyScrollSubmenu>
-        <StyledNotifyList
-          dataSource={notification}
-          renderItem={(item: any) => {
-            return <NotificationItem key={item.id} item={item} />;
-          }}
-        />
-      </StyledNotifyScrollSubmenu>
-    ),
-  },
-  {
-    key: 3,
-    label: (
-      <StyledNotifyButtonAll type="primary">
-        <IntlMessages id="common.viewAll" />
-      </StyledNotifyButtonAll>
-    ),
-  },
-];
 const AppNotifications = () => {
+  const { notifications, unreadCount, markAllAsRead } = useNotificationContext();
+
+  const items = [
+    {
+      key: 1,
+      label: (
+        <span className="header">
+          <IntlMessages id="common.notifications" />({notifications.length})
+        </span>
+      ),
+    },
+    {
+      key: 2,
+      label: (
+        <StyledNotifyScrollSubmenu>
+          <StyledNotifyList
+            dataSource={notifications}
+            renderItem={(item: any) => {
+              return <NotificationItem key={item.id || Math.random()} item={item} />;
+            }}
+          />
+        </StyledNotifyScrollSubmenu>
+      ),
+    },
+    {
+      key: 3,
+      label: (
+        <StyledNotifyButtonAll type="primary" onClick={markAllAsRead}>
+          <IntlMessages id="common.viewAll" />
+        </StyledNotifyButtonAll>
+      ),
+    },
+  ];
+
   return (
     <StyledDrowdownWrapper>
       <Dropdown
@@ -56,7 +59,9 @@ const AppNotifications = () => {
       >
         <StyledNotifyLink onClick={(e) => e.preventDefault()}>
           <StyledNotifyIcon>
-            <IoIosNotificationsOutline />
+            <Badge count={unreadCount} dot={unreadCount > 0}>
+              <IoIosNotificationsOutline />
+            </Badge>
           </StyledNotifyIcon>
           <StyledNotifyText>
             <IntlMessages id="common.notifications" />

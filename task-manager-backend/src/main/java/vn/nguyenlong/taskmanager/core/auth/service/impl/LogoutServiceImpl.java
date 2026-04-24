@@ -37,8 +37,18 @@ public class LogoutServiceImpl implements LogoutService {
             throw new AccessDeniedException(MessageKeys.AUTH_UNAUTHORIZED);
         }
         String accessToken = authHeader.substring(7);
+        String username;
+        try {
+            username = jwtService.extractUsername(accessToken, TokenType.ACCESS_TOKEN);
+        } catch (Exception e) {
+            // If token is expired or invalid, we can't get the username from it
+            // but the logout is technically achieved since the token is invalid.
+            // However, to be thorough, we can just clear the context and return.
+            SecurityContextHolder.clearContext();
+            log.info("Logout attempted with invalid/expired token");
+            return;
+        }
 
-        String username = jwtService.extractUsername(accessToken, TokenType.ACCESS_TOKEN);
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new NotFoundException(MessageKeys.USER_NOT_FOUND));
 
@@ -66,7 +76,13 @@ public class LogoutServiceImpl implements LogoutService {
             throw new AccessDeniedException(MessageKeys.AUTH_UNAUTHORIZED);
         }
         String accessToken = authHeader.substring(7);
-        String username = jwtService.extractUsername(accessToken, TokenType.ACCESS_TOKEN);
+        String username;
+        try {
+            username = jwtService.extractUsername(accessToken, TokenType.ACCESS_TOKEN);
+        } catch (Exception e) {
+            SecurityContextHolder.clearContext();
+            return;
+        }
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new NotFoundException(MessageKeys.USER_NOT_FOUND));
 

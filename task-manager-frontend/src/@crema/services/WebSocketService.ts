@@ -2,7 +2,7 @@ import { CardObjType } from "@crema/types/models/apps/ScrumbBoard";
 
 // WebSocket Message Types
 export interface WebSocketMessage {
-  type: 'CARD_CREATED' | 'CARD_DELETED' | 'CARD_UPDATED' | 'CARD_MOVED';
+  type: 'CARD_CREATED' | 'CARD_DELETED' | 'CARD_UPDATED' | 'CARD_MOVED' | 'CARD_COMMENTED' | 'CARD_CHECKLIST_UPDATED';
   boardId: string;
   cardId: string;
   data?: CardObjType;
@@ -20,6 +20,8 @@ export interface WebSocketHandlers {
   onCardDeleted?: (message: WebSocketMessage) => void;
   onCardUpdated?: (message: WebSocketMessage) => void;
   onCardMoved?: (message: WebSocketMessage) => void;
+  onCardCommented?: (message: WebSocketMessage) => void;
+  onCardChecklistUpdated?: (message: WebSocketMessage) => void;
   onConnectionStatusChange?: (status: ConnectionStatus) => void;
 }
 
@@ -188,6 +190,12 @@ class WebSocketService {
         break;
       case 'CARD_MOVED':
         this.handlers.onCardMoved?.(message);
+        break;
+      case 'CARD_COMMENTED':
+        this.handlers.onCardCommented?.(message);
+        break;
+      case 'CARD_CHECKLIST_UPDATED':
+        this.handlers.onCardChecklistUpdated?.(message);
         break;
     }
   }

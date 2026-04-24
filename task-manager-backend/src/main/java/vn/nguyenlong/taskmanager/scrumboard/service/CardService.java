@@ -32,7 +32,15 @@ public class CardService {
     private final LabelRepository labelRepository;
     private final CardMemberRepository cardMemberRepository;
     private final CardLabelRepository cardLabelRepository;
+    private final ChecklistItemRepository checklistItemRepository;
+    private final ActivityLogService activityLogService;
+    private final vn.nguyenlong.taskmanager.notifications.service.NotificationService notificationService;
+    private final vn.nguyenlong.taskmanager.websocket.service.WebSocketBroadcastService webSocketBroadcastService;
     private final ScrumboardMapper scrumboardMapper;
+    private final ActivityLogRepository activityLogRepository;
+    private final vn.nguyenlong.taskmanager.notifications.repository.NotificationRepository notificationRepository;
+    private final CommentRepository commentRepository;
+    private final AttachmentRepository attachmentRepository;
 
     @Transactional(readOnly = true)
     public List<CardDto> getCardsByListId(Long listId) {
@@ -97,8 +105,37 @@ public class CardService {
         if (request.getLabelIds() != null && !request.getLabelIds().isEmpty()) {
             addLabelsToCard(savedCard.getId(), request.getLabelIds());
         }
+
+        // Add checklist items if provided
+        if (request.getChecklistItems() != null && !request.getChecklistItems().isEmpty()) {
+            for (String itemTitle : request.getChecklistItems()) {
+                ChecklistItemEntity item = ChecklistItemEntity.builder()
+                        .title(itemTitle)
+                        .checked(false)
+                        .card(savedCard)
+                        .build();
+                checklistItemRepository.save(item);
+            }
+        }
         
-        return scrumboardMapper.toCardDto(savedCard);
+        CardDto cardDto = scrumboardMapper.toCardDto(savedCard);
+        
+        // Log activity
+        Long userId = vn.nguyenlong.taskmanager.core.auth.util.SecurityContextUtils.getCurrentUserId();
+        if (userId != null) {
+            activityLogService.logActivity(list.getBoard().getId(), savedCard.getId(), userId, 
+                "CARD_CREATED", "đã tạo thẻ: " + savedCard.getTitle());
+            
+            // Thông báo cho các thành viên trong board
+            notificationService.notifyBoardMembers(list.getBoard().getId(), userId, "CARD_CREATED", 
+                "notification.card.created.title", "notification.card.created.message", 
+                savedCard.getId(), null, savedCard.getTitle(), list.getBoard().getName());
+            
+            // Broadcast WebSocket
+            webSocketBroadcastService.broadcastCardCreated(list.getBoard().getId(), savedCard.getId(), cardDto);
+        }
+        
+        return cardDto;
     }
 
     public CardDto updateCard(UpdateCardRequest request) {
@@ -146,19 +183,68 @@ public class CardService {
         ListEntity newList = listRepository.findById(request.getLaneId())
                 .orElseThrow(() -> new NotFoundException("List not found with id: " + request.getLaneId()));
         
+        Long oldListId = card.getList().getId();
+        String oldListName = card.getList().getName();
         card.setList(newList);
         CardEntity updatedCard = cardRepository.save(card);
+        CardDto cardDto = scrumboardMapper.toCardDto(updatedCard);
         
-        return scrumboardMapper.toCardDto(updatedCard);
+        // Log activity & Notification
+        Long userId = vn.nguyenlong.taskmanager.core.auth.util.SecurityContextUtils.getCurrentUserId();
+        if (userId != null) {
+            String logDesc = "đã chuyển thẻ '" + updatedCard.getTitle() + "' sang cột: " + newList.getName();
+            activityLogService.logActivity(newList.getBoard().getId(), updatedCard.getId(), userId, 
+                "CARD_MOVED", logDesc);
+            
+            // Thông báo chuyển trạng thái (Truyền đủ 4 tham số: Thẻ, Cột cũ, Cột mới, Tên bảng)
+            notificationService.notifyBoardMembers(newList.getBoard().getId(), userId, "CARD_MOVED", 
+                "notification.card.moved.title", "notification.card.moved.message", 
+                updatedCard.getId(), null, updatedCard.getTitle(), oldListName, newList.getName(), newList.getBoard().getName());
+            
+            // Broadcast WebSocket
+            webSocketBroadcastService.broadcastCardMoved(newList.getBoard().getId(), updatedCard.getId(), oldListId, newList.getId(), cardDto);
+        }
+        
+        return cardDto;
     }
 
     public void deleteCard(Long id) {
+        CardEntity card = cardRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Card not found with id: " + id));
         
-        if (!cardRepository.existsById(id)) {
-            throw new NotFoundException("Card not found with id: " + id);
+        Long boardId = card.getList().getBoard().getId();
+        String boardName = card.getList().getBoard().getName();
+        String cardTitle = card.getTitle();
+        
+        // Manual cleanup to avoid DB constraint issues
+        try {
+            activityLogRepository.nullifyCardId(id);
+            notificationRepository.deleteByCardId(id);
+            commentRepository.deleteByCardId(id);
+            cardMemberRepository.deleteByCardId(id);
+            cardLabelRepository.deleteByCardId(id);
+            attachmentRepository.deleteByCardId(id);
+            checklistItemRepository.deleteByCardId(id);
+        } catch (Exception e) {
+            log.warn("Error during manual card cleanup: {}", e.getMessage());
         }
         
-        cardRepository.deleteById(id);
+        cardRepository.delete(card);
+
+        // Log activity
+        Long userId = vn.nguyenlong.taskmanager.core.auth.util.SecurityContextUtils.getCurrentUserId();
+        if (userId != null) {
+            activityLogService.logActivity(boardId, null, userId, 
+                "CARD_DELETED", "đã xóa thẻ: " + cardTitle);
+            
+            // Thông báo xóa card (Truyền Thẻ và Tên dự án)
+            notificationService.notifyBoardMembers(boardId, userId, "CARD_DELETED", 
+                "notification.card.deleted.title", "notification.card.deleted.message", 
+                null, null, cardTitle, boardName);
+            
+            // Broadcast WebSocket
+            webSocketBroadcastService.broadcastCardDeleted(boardId, id);
+        }
     }
 
     private void addMembersToCard(Long cardId, List<Long> memberIds) {

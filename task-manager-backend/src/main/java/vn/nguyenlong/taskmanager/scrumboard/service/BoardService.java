@@ -23,6 +23,8 @@ import vn.nguyenlong.taskmanager.scrumboard.security.AuthzService;
 import vn.nguyenlong.taskmanager.scrumboard.service.MemberService;
 
 import java.util.List;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 
 @Service
 @RequiredArgsConstructor
@@ -37,6 +39,18 @@ public class BoardService {
     private final MemberService memberService;
     private final ScrumboardMapper scrumboardMapper;
     private final AuthzService authzService;
+    private final ActivityLogService activityLogService;
+    private final vn.nguyenlong.taskmanager.scrumboard.repository.ActivityLogRepository activityLogRepository;
+    private final vn.nguyenlong.taskmanager.notifications.repository.NotificationRepository notificationRepository;
+    private final vn.nguyenlong.taskmanager.scrumboard.repository.CommentRepository commentRepository;
+    private final vn.nguyenlong.taskmanager.scrumboard.repository.AttachmentRepository attachmentRepository;
+    private final vn.nguyenlong.taskmanager.scrumboard.repository.CardMemberRepository cardMemberRepository;
+    private final vn.nguyenlong.taskmanager.scrumboard.repository.CardLabelRepository cardLabelRepository;
+    private final vn.nguyenlong.taskmanager.scrumboard.repository.ChecklistItemRepository checklistItemRepository;
+    private final vn.nguyenlong.taskmanager.scrumboard.repository.CardRepository cardRepository;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public List<BoardDto> getAllBoards(Long currentUserId) {
@@ -132,6 +146,8 @@ public class BoardService {
         log.info("Board created successfully with ID: {} and owner role assigned to user: {}", 
                 savedBoard.getId(), currentUserId);
         
+        activityLogService.logActivity(savedBoard.getId(), null, currentUserId, "CREATE_BOARD", "đã tạo dự án mới: " + savedBoard.getName());
+        
         return scrumboardMapper.toBoardDto(savedBoard);
     }
 
@@ -151,6 +167,8 @@ public class BoardService {
         board.setName(request.getName());
         BoardEntity updatedBoard = boardRepository.save(board);
         
+        activityLogService.logActivity(updatedBoard.getId(), null, currentUserId, "UPDATE_BOARD", "đã đổi tên dự án thành: " + updatedBoard.getName());
+        
         return scrumboardMapper.toBoardDto(updatedBoard);
     }
 
@@ -160,14 +178,48 @@ public class BoardService {
             throw new AccessDeniedException("Access denied: Cannot delete board " + id);
         }
 
-        BoardEntity board = boardRepository.findByIdWithLists(id)
+        BoardEntity board = boardRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Board not found with id: " + id));
 
-        // Delete dependents explicitly to satisfy FK constraints before deleting board.
-        boardMemberRepository.deleteByBoardId(id);
-        boardRoleRepository.deleteByBoardId(id);
+        log.info("Starting manual cleanup for board: {}", id);
+        
+        try {
+            // 1. Dọn dẹp dữ liệu con của Card (Comment, Attachment, Checklist, Member, Label, Notification)
+            commentRepository.deleteByBoardId(id);
+            attachmentRepository.deleteByBoardId(id);
+            checklistItemRepository.deleteByBoardId(id);
+            cardMemberRepository.deleteByBoardId(id);
+            cardLabelRepository.deleteByBoardId(id);
+            notificationRepository.deleteByBoardId(id);
+            
+            // 2. Xóa Thẻ bài (Card)
+            cardRepository.deleteByBoardId(id);
+            
+            // 3. Xóa Cột (List)
+            listRepository.deleteByBoardId(id);
+            
+            // 4. Xóa Lịch sử hoạt động (ActivityLog)
+            activityLogRepository.deleteByBoardId(id);
+            
+            // 5. Xóa Thành viên & Vai trò của Board
+            boardMemberRepository.deleteByBoardId(id);
+            boardRoleRepository.deleteByBoardId(id);
+            
+            // Ép flush toàn bộ các lệnh xóa SQL trước đó
+            entityManager.flush();
 
-        boardRepository.delete(board);
+            // 6. Cuối cùng mới xóa Board bằng query trực tiếp
+            boardRepository.deleteByIdCustom(id);
+            
+            // Flush and clear to ensure everyone is synced
+            entityManager.flush();
+            entityManager.clear();
+            
+            log.info("Board {} deleted successfully with all dependents.", id);
+        } catch (Exception e) {
+            log.error("Error during manual board cleanup: {}", e.getMessage(), e);
+            throw new RuntimeException("Failed to delete board due to data constraints: " + e.getMessage());
+        }
     }
 
     

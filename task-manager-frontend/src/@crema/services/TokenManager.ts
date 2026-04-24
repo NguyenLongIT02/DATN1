@@ -19,6 +19,7 @@ class TokenManager {
   public setTokens(accessToken: string, refreshToken: string, expiresIn?: number) {
     try {
       localStorage.setItem(this.accessTokenKey, accessToken);
+      localStorage.setItem('token', accessToken); // Backward compatibility
       localStorage.setItem(this.refreshTokenKey, refreshToken);
       
       if (expiresIn) {
@@ -53,6 +54,7 @@ class TokenManager {
   public clearTokens(): void {
     try {
       localStorage.removeItem(this.accessTokenKey);
+      localStorage.removeItem('token'); // Backward compatibility
       localStorage.removeItem(this.refreshTokenKey);
       localStorage.removeItem(this.tokenExpiryKey);
       console.log('Tokens cleared successfully');

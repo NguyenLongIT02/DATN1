@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 import AppsContainer from "@crema/components/AppsContainer";
-import BoardDetailTabs from "./BoardDetailTabs";
+import BoardDetailView from "./BoardDetailView";
 import { useNavigate, useParams } from "react-router-dom";
 import { StyledScrumBoardDetailTitle } from "./index.styled";
 import { useGetDataApi } from "@crema/hooks/APIHooks";
 import type { BoardObjType } from "@crema/types/models/apps/ScrumbBoard";
+import { Skeleton } from "antd";
 
 const BoardDetail = () => {
   const navigate = useNavigate();
@@ -18,18 +19,6 @@ const BoardDetail = () => {
       undefined,
       true
     );
-
-  // Debug API call
-  useEffect(() => {
-    // Intentionally left blank: removed debug logs
-  }, [id, loading, boardDetail]);
-
-  useEffect(() => {
-    // URL đã có ID trong path, không cần setQueryParams
-    return () => {
-      // Cleanup nếu cần
-    };
-  }, [id]);
 
   const onGoToBoardList = () => {
     navigate(-1);
@@ -49,8 +38,13 @@ const BoardDetail = () => {
           </>
         }
       >
-        <div style={{ padding: 24, textAlign: "center" }}>
-          <p>Loading board data...</p>
+        <div style={{ padding: 24 }}>
+          <Skeleton active title={{ width: '30%' }} paragraph={{ rows: 4 }} />
+          <div style={{ display: 'flex', gap: 16, marginTop: 24 }}>
+            <Skeleton.Button active style={{ width: 280, height: 400 }} />
+            <Skeleton.Button active style={{ width: 280, height: 400 }} />
+            <Skeleton.Button active style={{ width: 280, height: 400 }} />
+          </div>
         </div>
       </AppsContainer>
     );
@@ -100,7 +94,7 @@ const BoardDetail = () => {
         </>
       }
     >
-      <BoardDetailTabs boardDetail={boardWithLists} setData={setData} />
+      <BoardDetailView boardDetail={boardWithLists} setData={setData} />
     </AppsContainer>
   );
 };

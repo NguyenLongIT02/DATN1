@@ -87,6 +87,7 @@ export const useGetDataApi = <T,>(
           }
         })
         .catch((error: any) => {
+          resStateRef.current = false;
           if (error.response?.data?.message) {
             if (callbackFun) callbackFun(error.response.data);
             fetchError(error.response.data.message);

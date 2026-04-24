@@ -29,6 +29,7 @@ import type {
 type BoardAiAssistantPanelProps = {
   boardId: number;
   boardName: string;
+  mode?: 'fixed' | 'header';
 };
 
 const getSeverityColor = (severity?: string) => {
@@ -67,6 +68,7 @@ const QUICK_QUESTIONS = [
 const BoardAiAssistantPanel: React.FC<BoardAiAssistantPanelProps> = ({
   boardId,
   boardName,
+  mode = 'fixed',
 }) => {
   const infoViewActionsContext = useInfoViewActionsContext();
   const [open, setOpen] = useState(false);
@@ -202,8 +204,21 @@ const BoardAiAssistantPanel: React.FC<BoardAiAssistantPanelProps> = ({
     void sendQuestion(text);
   };
 
-  return (
-    <>
+  const renderTrigger = () => {
+    if (mode === 'header') {
+      return (
+        <Button
+          type="text"
+          icon={<MessageOutlined />}
+          onClick={handleOpen}
+          style={{ display: 'flex', alignItems: 'center', background: 'rgba(0,0,0,0.05)' }}
+        >
+          AI Tư vấn
+        </Button>
+      );
+    }
+
+    return (
       <Button
         type="primary"
         shape="round"
@@ -223,6 +238,12 @@ const BoardAiAssistantPanel: React.FC<BoardAiAssistantPanelProps> = ({
       >
         AI tư vấn
       </Button>
+    );
+  };
+
+  return (
+    <>
+      {renderTrigger()}
 
       <Drawer
         title={`AI trợ lý - ${boardName}`}

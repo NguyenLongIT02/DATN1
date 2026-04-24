@@ -1,6 +1,7 @@
 package vn.nguyenlong.taskmanager.scrumboard.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -33,4 +34,8 @@ public interface ListRepository extends JpaRepository<ListEntity, Long> {
     List<ListEntity> findByIdsWithCards(@Param("listIds") List<Long> listIds);
 
     boolean existsByNameAndBoardId(String name, Long boardId);
+
+    @Modifying
+    @Query("DELETE FROM ListEntity l WHERE l.board.id = :boardId")
+    void deleteByBoardId(@Param("boardId") Long boardId);
 }

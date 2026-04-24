@@ -89,13 +89,13 @@ export const StyledAppFooter = styled.div`
 
 export const StyledAppsHeader = styled.div`
   padding: 4px 24px;
-  min-height: 56px;
+  min-height: 48px; /* Reduced from 56px */
   display: flex;
   align-items: center;
   border-bottom: 1px solid ${({theme}) => theme.palette.borderColor};
 
   @media screen and (min-width: ${({theme}) => theme.breakpoints.md}px) {
-    min-height: 64px;
+    min-height: 56px; /* Reduced from 64px */
   }
 `;
 
@@ -153,10 +153,10 @@ export const StyledAppWrap = styled.div`
 export const StyledAppWrapHeader = styled.div`
   display: flex;
   align-items: center;
-  margin-bottom: 16px;
+  margin-bottom: 8px; /* Reduced from 16px */
 
   @media screen and (min-width: ${({theme}) => theme.breakpoints.xxl}px) {
-    margin-bottom: 20px;
+    margin-bottom: 12px; /* Reduced from 20px */
   }
 
   & h2 {

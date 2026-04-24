@@ -102,6 +102,44 @@ public class WebSocketBroadcastService {
     }
 
     /**
+     * Broadcast khi có comment mới vào card
+     */
+    public void broadcastCardCommented(Long boardId, Long cardId, Object commentData) {
+        try {
+            WebSocketMessage message = WebSocketMessage.builder()
+                    .type("CARD_COMMENTED")
+                    .boardId(String.valueOf(boardId))
+                    .cardId(String.valueOf(cardId))
+                    .data(commentData)
+                    .timestamp(java.time.LocalDateTime.now())
+                    .build();
+            boardWebSocketHandler.broadcastToBoard(String.valueOf(boardId), message);
+            log.info("Broadcasted card commented event for board: {}, card: {}", boardId, cardId);
+        } catch (Exception e) {
+            log.error("Error broadcasting card commented event: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Broadcast khi checklist của card được update
+     */
+    public void broadcastCardChecklistUpdated(Long boardId, Long cardId, Object checklistData) {
+        try {
+            WebSocketMessage message = WebSocketMessage.builder()
+                    .type("CARD_CHECKLIST_UPDATED")
+                    .boardId(String.valueOf(boardId))
+                    .cardId(String.valueOf(cardId))
+                    .data(checklistData)
+                    .timestamp(java.time.LocalDateTime.now())
+                    .build();
+            boardWebSocketHandler.broadcastToBoard(String.valueOf(boardId), message);
+            log.info("Broadcasted card checklist updated event for board: {}, card: {}", boardId, cardId);
+        } catch (Exception e) {
+            log.error("Error broadcasting card checklist updated event: {}", e.getMessage());
+        }
+    }
+
+    /**
      * Broadcast khi list được tạo mới
      */
     public void broadcastListCreated(Long boardId, Long listId, Object listData) {

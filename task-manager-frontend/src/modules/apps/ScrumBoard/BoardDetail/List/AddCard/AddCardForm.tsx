@@ -4,6 +4,7 @@ import IntlMessages from "@crema/helpers/IntlMessages";
 import { useIntl } from "react-intl";
 import dayjs from "dayjs";
 import { Avatar, Button, Col, Form, Input, Select } from "antd";
+
 import AppRowContainer from "@crema/components/AppRowContainer";
 import {
   StyledMultiSelect,
@@ -21,17 +22,16 @@ import {
   showCardUpdatedNotification,
   showOperationErrorNotification,
 } from "@crema/helpers/NotificationHelper";
-// import CardAttachments from "./CardAttachments";
-// import CardComments from "./CardComments";
+
+import CardComments from "./CardComments";
+import CardCheckedList from "./CardCheckedList";
 import type {
-  AttachmentObjType,
   BoardObjType,
   CardListObjType,
   CardObjType,
   LabelObjType,
   MemberObjType,
 } from "@crema/types/models/apps/ScrumbBoard";
-import type { AuthUserType } from "@crema/types/models/AuthUser";
 import { generateRandomUniqueNumber } from "@crema/helpers/Common";
 
 const { Option } = Select;
@@ -42,12 +42,11 @@ type AddCardFormProps = {
   list: CardListObjType | null;
   handleCancel: () => void;
   comments: any[];
+  checkedList: any[];
+  setCheckedList: (list: any[]) => void;
   values?: any;
   setFieldValue?: (name: string, value: any) => void;
   setComments: (comments: any[]) => void;
-  authUser: AuthUserType | null;
-  attachments: AttachmentObjType[];
-  setAttachments: (attachments: AttachmentObjType[]) => void;
   selectedLabels: LabelObjType[];
   setSelectedLabels: (lables: LabelObjType[]) => void;
   selectedMembers: MemberObjType[];
@@ -56,7 +55,7 @@ type AddCardFormProps = {
   onCloseAddCard: () => void;
   isSubmitting?: boolean;
   setData?: (data: BoardObjType) => void;
-  refreshTrigger?: number; // Add this prop to trigger refresh
+  refreshTrigger?: number; 
 };
 
 const AddCardForm: React.FC<AddCardFormProps> = ({
@@ -65,21 +64,23 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
   handleCancel,
   comments,
   setComments,
-  setSelectedLabels,
-  attachments,
-  setAttachments,
+  checkedList,
+  setCheckedList,
   selectedLabels,
+  setSelectedLabels,
   selectedMembers,
   setMembersList,
   selectedCard,
   onCloseAddCard,
+  authUser,
   isSubmitting,
   setData,
   refreshTrigger,
 }) => {
   const { messages } = useIntl();
+  const [form] = Form.useForm();
   const infoViewActionsContext = useInfoViewActionsContext();
-  // TODO: Label API không tồn tại trong backend, sử dụng mock data
+  
   const mockLabelList: LabelObjType[] = [
     { id: 1, name: "Bug", type: 1, color: "#FF6B6B" },
     { id: 2, name: "Feature", type: 2, color: "#4ECDC4" },
@@ -88,24 +89,14 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
     { id: 5, name: "Low Priority", type: 5, color: "#98D8C8" },
   ];
 
-  // Sử dụng mock data thay vì call API để tránh 404 error
   const labelList = mockLabelList;
-  // Sử dụng API endpoint giống Team Management để lấy members
-  const [{ apiData: rawMemberData }, { reCallAPI: refreshMembers }] =
+  const [{ apiData: rawMemberData, loading: loadingMembers }, { reCallAPI: refreshMembers }] =
     useGetDataApi<any>(`/scrumboard/member/${board.id}`, []);
 
-  // Convert data format từ BoardMemberService format sang MemberObjType format
   const memberList = React.useMemo(() => {
-    console.log("🔍 AddCardForm rawMemberData:", rawMemberData);
+    if (!rawMemberData) return [];
 
-    if (!rawMemberData) {
-      console.log("❌ No rawMemberData");
-      return [];
-    }
-
-    // Check if rawMemberData is the response object with data property
     if (rawMemberData.data && Array.isArray(rawMemberData.data)) {
-      console.log("✅ Found rawMemberData.data:", rawMemberData.data);
       return rawMemberData.data.map((member: any) => ({
         id: member.id,
         name: member.name,
@@ -119,9 +110,7 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
       }));
     }
 
-    // Check if rawMemberData is already the array
     if (Array.isArray(rawMemberData)) {
-      console.log("✅ rawMemberData is array:", rawMemberData);
       return rawMemberData.map((member: any) => ({
         id: member.id,
         name: member.name,
@@ -135,20 +124,15 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
       }));
     }
 
-    console.log("❌ Unexpected rawMemberData format:", rawMemberData);
     return [];
   }, [rawMemberData]);
 
-  // Debug logs removed
-
-  // Refresh members when component mounts or board changes
   useEffect(() => {
     if (refreshMembers) {
       refreshMembers();
     }
   }, [board.id, refreshMembers]);
 
-  // Also refresh when refreshTrigger changes (for manual refresh)
   useEffect(() => {
     if (refreshMembers && refreshTrigger && refreshTrigger > 0) {
       refreshMembers();
@@ -156,7 +140,6 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
   }, [refreshTrigger, refreshMembers]);
 
   const onFinish = (values: any) => {
-    // Format date to dayjs object with MM-DD-YYYY format for consistency
     const formattedValues = {
       ...values,
       date:
@@ -178,7 +161,6 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
       const safeMembers = Array.isArray(selectedMembers) ? selectedMembers : [];
       const safeLabels = Array.isArray(selectedLabels) ? selectedLabels : [];
 
-      // Note: editedCard logic removed as it's not used
       putDataApi<BoardObjType>(
         "/scrumboard/edit/card",
         infoViewActionsContext,
@@ -193,7 +175,6 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
         }
       )
         .then(() => {
-          // Update local board state: replace the card inside the current list
           const updatedBoard = {
             ...board,
             list: (board.list || []).map((ln) => {
@@ -202,13 +183,13 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
               const updatedCards = safeCards.map((c) =>
                 c.id === selectedCard.id
                   ? {
-                      ...c,
-                      title: values.title || "",
-                      desc: values.desc || "",
-                      date: values.date || "",
-                      members: safeMembers,
-                      label: safeLabels,
-                    }
+                    ...c,
+                    title: values.title || "",
+                    desc: values.desc || "",
+                    date: values.date || "",
+                    members: safeMembers,
+                    label: safeLabels,
+                  }
                   : c
               );
               return { ...ln, cards: updatedCards };
@@ -223,20 +204,18 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
         });
     } else {
       const safeComments = Array.isArray(comments) ? comments : [];
-      const safeAttachments = Array.isArray(attachments) ? attachments : [];
       const safeMembers = Array.isArray(selectedMembers) ? selectedMembers : [];
       const safeLabels = Array.isArray(selectedLabels) ? selectedLabels : [];
 
       const newCard = {
         id: generateRandomUniqueNumber(),
-        attachments: safeAttachments,
-        checkedList: [],
+        checkedList: Array.isArray(checkedList) ? checkedList : [],
         comments: safeComments,
         ...formattedValues,
         label: safeLabels,
         members: safeMembers,
       };
-      // Note: newCard is kept for potential future use
+      
       postDataApi<{ id: number } | unknown>(
         "/scrumboard/add/card",
         infoViewActionsContext,
@@ -247,14 +226,13 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
           laneId,
           memberIds: safeMembers.map((member: any) => member.id),
           labelIds: safeLabels.map((label: any) => label.id),
+          checklistItems: Array.isArray(checkedList) ? checkedList.map(item => item.title) : [],
         }
       )
         .then((resp) => {
-          // Build new card using returned id if present
           const createdId = (resp as any)?.id || newCard.id;
           const createdCard = { ...newCard, id: createdId };
 
-          // Update local board state: push new card into current list
           const updatedBoard = {
             ...board,
             list: (board.list || []).map((ln) => {
@@ -265,9 +243,7 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
           } as BoardObjType;
           setData!(updatedBoard);
 
-          // Reset form states / subtasks after success
           setComments([]);
-          setAttachments([]);
           setSelectedLabels([]);
           setMembersList([]);
 
@@ -279,54 +255,62 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
         });
     }
   };
+  
+  const onAddNewComment = (comment: string) => {
+    if (!comment || !selectedCard) return;
+
+    postDataApi("/scrumboard/comments", infoViewActionsContext, {
+      cardId: selectedCard.id,
+      content: comment,
+    })
+      .then((data) => {
+        const newComment = data as any;
+        setComments([...comments, newComment]);
+      })
+      .catch((error) => {
+        showOperationErrorNotification("add comment", error.message);
+      });
+  };
 
   const updateLabelList = (values: any) => {
     const safeLabelList = Array.isArray(labelList) ? labelList : [];
-    const safeValues = Array.isArray(values) ? values : [];
+    const safeValues = Array.isArray(values) ? values.map(v => Number(v)) : [];
     setSelectedLabels(
       safeLabelList.filter((label: LabelObjType) =>
-        safeValues.includes(label.id)
+        safeValues.includes(Number(label.id))
       )
     );
   };
 
   const updateMemberList = (values: any) => {
     const safeMemberList = Array.isArray(memberList) ? memberList : [];
-    const safeValues = Array.isArray(values) ? values : [];
+    const safeValues = Array.isArray(values) ? values.map(v => Number(v)) : [];
     setMembersList(
       safeMemberList.filter((member: MemberObjType) =>
-        safeValues.includes(member.id)
+        safeValues.includes(Number(member.id))
       )
     );
   };
 
-  // Parse date safely - handle both dayjs objects and string formats
   const parseCardDate = (date: any) => {
     if (!date) return null;
-
-    // If it's already a dayjs object, return it
     if (dayjs.isDayjs(date)) return date;
-
-    // Try to parse as string with MM-DD-YYYY format (database format)
     const parsed = dayjs(date, "MM-DD-YYYY", true);
     if (parsed.isValid()) return parsed;
-
-    // Fallback: try to parse without strict format
     const fallback = dayjs(date);
     return fallback.isValid() ? fallback : null;
   };
 
-  // Memoize initial values to prevent infinite re-renders
   const initialValues = useMemo(
     () => ({
       title: selectedCard?.title || "",
       desc: selectedCard?.desc || "",
       date: selectedCard?.date ? parseCardDate(selectedCard.date) : null,
       label: Array.isArray(selectedCard?.label)
-        ? selectedCard.label.map((data) => data.id)
+        ? selectedCard.label.map((data) => Number(data.id))
         : [],
       members: Array.isArray(selectedCard?.members)
-        ? selectedCard.members.map((data) => data.id)
+        ? selectedCard.members.map((data) => Number(data.id))
         : [],
     }),
     [
@@ -340,6 +324,7 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
 
   return (
     <StyledScrumBoardAddCardForm
+      form={form}
       noValidate
       autoComplete="off"
       initialValues={initialValues}
@@ -386,10 +371,7 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
                 >
                   {Array.isArray(labelList) &&
                     labelList.map((label: LabelObjType) => {
-                      if (!label || !label.id) {
-                        console.warn("Skipping invalid label:", label);
-                        return null;
-                      }
+                      if (!label || !label.id) return null;
                       return (
                         <Option key={label.id} value={label.id}>
                           {label.name}
@@ -410,10 +392,7 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
                 >
                   {Array.isArray(memberList) && memberList.length > 0 ? (
                     memberList.map((member: MemberObjType) => {
-                      if (!member || !member.id || !member.name) {
-                        console.warn("Skipping invalid member:", member);
-                        return null;
-                      }
+                      if (!member || !member.id || !member.name) return null;
                       return (
                         <Option key={member.id} value={member.id}>
                           <StyledMultiSelect>
@@ -430,36 +409,9 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
                       );
                     })
                   ) : (
-                    <Option disabled value="no-members">
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          padding: "8px",
-                        }}
-                      >
-                        <div style={{ marginBottom: "8px", color: "#666" }}>
-                          {memberList?.length === 0
-                            ? "No members assigned to this board"
-                            : "Loading members..."}
-                        </div>
-                        {memberList?.length === 0 && (
-                          <Button
-                            type="link"
-                            size="small"
-                            onClick={() => {
-                              // Redirect to team management to add members
-                              window.open(
-                                `/collaboration/team?boardId=${board.id}`,
-                                "_blank"
-                              );
-                            }}
-                            style={{ fontSize: "12px", padding: "0" }}
-                          >
-                            Go to Team Management to add members
-                          </Button>
-                        )}
+                    <Option disabled value="loading-or-empty">
+                      <div style={{ textAlign: "center", padding: "8px" }}>
+                        {loadingMembers ? "Loading members..." : "No members assigned to this board"}
                       </div>
                     </Option>
                   )}
@@ -468,7 +420,18 @@ const AddCardForm: React.FC<AddCardFormProps> = ({
             </Col>
           </AppRowContainer>
 
-          {/* Checklist feature disabled per request */}
+          <CardCheckedList
+            cardId={selectedCard?.id || 0}
+            checkedList={checkedList}
+            setCheckedList={setCheckedList}
+          />
+
+          {selectedCard && (
+            <CardComments
+              comments={comments}
+              onAddNewComment={onAddNewComment}
+            />
+          )}
         </StyledScrumBoardAddCardFormContent>
       </StyledScrumBoardScrollbar>
       <StyledScrumBoardAddCardFormFooter>

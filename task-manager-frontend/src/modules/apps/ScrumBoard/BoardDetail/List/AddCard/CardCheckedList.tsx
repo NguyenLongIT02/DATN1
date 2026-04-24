@@ -1,8 +1,9 @@
-import React from "react";
-import IntlMessages from "@crema/helpers/IntlMessages";
-import { AiOutlineDelete } from "react-icons/ai";
-import { Button } from "antd";
-import AppIconButton from "@crema/components/AppIconButton";
+import React, { useState } from "react";
+import { Progress, Button, Input, Space } from "antd";
+import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
+import { postDataApi, putDataApi, deleteDataApi } from "@crema/hooks/APIHooks";
+import { useInfoViewActionsContext } from "@crema/context/AppContextProvider/InfoViewContextProvider";
+import { CheckedListObjType } from "@crema/types/models/apps/ScrumbBoard";
 import {
   StyledScrumBoardCardCheckList,
   StyledScrumBoardCardCheckListHeader,
@@ -10,59 +11,173 @@ import {
   StyledScrumBoardCheckbox,
   StyledScrumBoardInput,
 } from "./index.styled";
-import { CheckedListObjType } from "@crema/types/models/apps/ScrumbBoard";
 
-type CardAttachmentsProps = {
-  onAddNewCheckedItem: () => void;
+interface CardCheckedListProps {
+  cardId: number;
   checkedList: CheckedListObjType[];
-  onSetCheckedItemText: (value: string, id: number) => void;
-  onDeleteCheckedItem: (id: number) => void;
-};
+  setCheckedList: (list: CheckedListObjType[]) => void;
+}
 
-const CardCheckedList: React.FC<CardAttachmentsProps> = ({
-  onAddNewCheckedItem,
+const CardCheckedList: React.FC<CardCheckedListProps> = ({
+  cardId,
   checkedList,
-  onSetCheckedItemText,
-  onDeleteCheckedItem,
+  setCheckedList,
 }) => {
-  // Ensure checkedList is a valid array
-  const safeCheckedList = Array.isArray(checkedList) ? checkedList : [];
+  const infoViewActionsContext = useInfoViewActionsContext();
+  const [newItemTitle, setNewItemTitle] = useState("");
+  const [isAdding, setIsAdding] = useState(false);
+
+  const safeList = Array.isArray(checkedList) ? checkedList : [];
+  const totalItems = safeList.length;
+  const completedItems = safeList.filter((item) => item.checked).length;
+  const progress =
+    totalItems === 0 ? 0 : Math.round((completedItems / totalItems) * 100);
+
+  const handleToggle = (itemId: number) => {
+    if (cardId === 0) {
+      const newList = safeList.map((item) =>
+        item.id === itemId ? { ...item, checked: !item.checked } : item
+      );
+      setCheckedList(newList);
+      return;
+    }
+
+    putDataApi(
+      `/scrumboard/checklist/${itemId}/toggle`,
+      infoViewActionsContext,
+      {},
+      true
+    ).then(() => {
+      const newList = safeList.map((item) =>
+        item.id === itemId ? { ...item, checked: !item.checked } : item
+      );
+      setCheckedList(newList);
+    });
+  };
+
+  const handleAdd = () => {
+    if (!newItemTitle.trim()) return;
+
+    if (cardId === 0) {
+      const newItem: CheckedListObjType = {
+        id: Date.now(),
+        title: newItemTitle,
+        checked: false,
+      };
+      setCheckedList([...safeList, newItem]);
+      setNewItemTitle("");
+      setIsAdding(false);
+      return;
+    }
+
+    postDataApi<CheckedListObjType>(
+      `/scrumboard/checklist/${cardId}?title=${encodeURIComponent(newItemTitle)}`,
+      infoViewActionsContext,
+      {},
+      true
+    ).then((newItem) => {
+      setCheckedList([...safeList, newItem]);
+      setNewItemTitle("");
+      setIsAdding(false);
+    });
+  };
+
+  const handleDelete = (itemId: number) => {
+    if (cardId === 0) {
+      setCheckedList(safeList.filter((item) => item.id !== itemId));
+      return;
+    }
+
+    deleteDataApi(
+      `/scrumboard/checklist/${itemId}`,
+      infoViewActionsContext,
+      {},
+      true
+    ).then(() => {
+      setCheckedList(safeList.filter((item) => item.id !== itemId));
+    });
+  };
 
   return (
     <StyledScrumBoardCardCheckList>
+      {/* Header: Tiêu đề + Thanh tiến trình */}
       <StyledScrumBoardCardCheckListHeader>
-        <h4>
-          <IntlMessages id="scrumboard.checkedLists" />
-        </h4>
-
-        <Button ghost type="primary" onClick={() => onAddNewCheckedItem()}>
-          <IntlMessages id="scrumboard.addNew" />
-        </Button>
+        <h4>Checklist</h4>
+        <div style={{ flex: 1, margin: "0 16px" }}>
+          <Progress
+            percent={progress}
+            size="small"
+            strokeColor={
+              progress === 100
+                ? "#52c41a"
+                : progress >= 50
+                  ? "#1890ff"
+                  : "#faad14"
+            }
+            status={progress === 100 ? "success" : "active"}
+            format={(pct) => `${pct}%`}
+          />
+        </div>
       </StyledScrumBoardCardCheckListHeader>
 
-      {safeCheckedList.map((checkedItem) => {
-        // Validate checkedItem object
-        if (!checkedItem || typeof checkedItem.id === "undefined") {
-          console.warn("Skipping invalid checked item:", checkedItem);
-          return null;
-        }
+      {/* Danh sách các mục Checklist */}
+      {safeList.map((item) => (
+        <StyledScrumBoardCardCheckListItem key={item.id}>
+          <StyledScrumBoardCheckbox
+            checked={item.checked}
+            onChange={() => handleToggle(item.id)}
+          >
+            <span
+              style={{
+                textDecoration: item.checked ? "line-through" : "none",
+                color: item.checked ? "#bfbfbf" : "inherit",
+              }}
+            >
+              {item.title}
+            </span>
+          </StyledScrumBoardCheckbox>
+          <Button
+            className="icon-btn"
+            type="text"
+            danger
+            icon={<DeleteOutlined />}
+            size="small"
+            onClick={() => handleDelete(item.id)}
+          />
+        </StyledScrumBoardCardCheckListItem>
+      ))}
 
-        return (
-          <StyledScrumBoardCardCheckListItem key={checkedItem.id}>
-            <StyledScrumBoardCheckbox />
-            <StyledScrumBoardInput
-              value={checkedItem.title}
-              onChange={(e) =>
-                onSetCheckedItemText(e.target.value, checkedItem.id)
-              }
-            />
-            <AppIconButton
-              icon={<AiOutlineDelete />}
-              onClick={() => onDeleteCheckedItem(checkedItem.id)}
-            />
-          </StyledScrumBoardCardCheckListItem>
-        );
-      })}
+      {/* Form thêm mục mới */}
+      {isAdding ? (
+        <div style={{ marginTop: 8 }}>
+          <StyledScrumBoardInput
+            autoFocus
+            placeholder="Add an item"
+            value={newItemTitle}
+            onChange={(e) => setNewItemTitle(e.target.value)}
+            onPressEnter={handleAdd}
+            style={{ marginBottom: 8 }}
+          />
+          <Space>
+            <Button type="primary" size="small" onClick={handleAdd}>
+              Add
+            </Button>
+            <Button size="small" onClick={() => setIsAdding(false)}>
+              Cancel
+            </Button>
+          </Space>
+        </div>
+      ) : (
+        <Button
+          type="dashed"
+          icon={<PlusOutlined />}
+          size="small"
+          onClick={() => setIsAdding(true)}
+          style={{ marginTop: 4 }}
+        >
+          Add an item
+        </Button>
+      )}
     </StyledScrumBoardCardCheckList>
   );
 };

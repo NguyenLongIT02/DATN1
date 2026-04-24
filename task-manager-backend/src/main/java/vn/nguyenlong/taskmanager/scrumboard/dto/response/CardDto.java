@@ -17,8 +17,9 @@ public class CardDto {
     private List<AttachmentDto> attachments;
     private List<LabelDto> label;
     private String date;
-    private List<Object> comments; // Empty array for now
+    private List<CommentDto> comments;
     private String desc;
     private List<MemberDto> members;
+    private List<ChecklistDto> checkedList;
     private Long laneId;
 }

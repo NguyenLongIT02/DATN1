@@ -59,6 +59,9 @@ public class InvitationTokenServiceImpl implements InvitationTokenService {
         try {
             String key = "invitation:" + token;
             String json = redisTemplate.opsForValue().get(key);
+            if (json == null) {
+                return Optional.empty();
+            }
             redisTemplate.delete(key);
             Map<String, Object> map = objectMapper.readValue(json, new TypeReference<Map<String, Object>>(){});
             return Optional.of(map);

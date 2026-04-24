@@ -21,6 +21,7 @@ import vn.nguyenlong.taskmanager.scrumboard.dto.response.CardListDto;
 import vn.nguyenlong.taskmanager.scrumboard.repository.ListRepository;
 import vn.nguyenlong.taskmanager.scrumboard.security.AuthzService;
 import vn.nguyenlong.taskmanager.scrumboard.service.ListService;
+import vn.nguyenlong.taskmanager.scrumboard.service.ActivityLogService;
 import vn.nguyenlong.taskmanager.core.component.TranslateMessage;
 import vn.nguyenlong.taskmanager.util.MessageKeys;
 import vn.nguyenlong.taskmanager.websocket.service.WebSocketBroadcastService;
@@ -42,6 +43,7 @@ public class ListController {
     private final ListRepository listRepository;
     private final WebSocketBroadcastService webSocketBroadcastService;
     private final NotificationService notificationService;
+    private final ActivityLogService activityLogService;
 
     @GetMapping("/list/{boardId}")
     @Operation(summary = "Get lists by board ID", description = "Retrieve all lists for a specific board")
@@ -74,26 +76,6 @@ public class ListController {
         }
         
         CardListDto createdList = listService.createList(request);
-        String boardName = listRepository.findByIdWithBoard(createdList.getId())
-            .map(list -> list.getBoard().getName())
-            .orElse("Unknown");
-        
-        // Broadcast WebSocket message
-        log.info("About to broadcast list created for board: {}, list: {}", request.getBoardId(), createdList.getId());
-        webSocketBroadcastService.broadcastListCreated(request.getBoardId(), createdList.getId(), createdList);
-        log.info("Broadcast completed for list created");
-
-        notificationService.notifyBoardMembers(
-            request.getBoardId(),
-            userId,
-            "list_created",
-            MessageKeys.NOTIFICATION_LIST_CREATED_TITLE,
-            MessageKeys.NOTIFICATION_LIST_CREATED_MESSAGE,
-            null,
-            "{\"listName\":\"" + escapeJson(createdList.getName()) + "\",\"boardName\":\"" + escapeJson(boardName) + "\"}",
-            createdList.getName(),
-            boardName
-        );
         
         return ResponseUtil.ok(HttpStatus.CREATED.value(),
                 translateMessage.translate(MessageKeys.LIST_CREATE_SUCCESS),
@@ -119,9 +101,6 @@ public class ListController {
         
         CardListDto updatedList = listService.updateList(request);
         
-        // Broadcast WebSocket message
-        webSocketBroadcastService.broadcastListUpdated(boardId, request.getId(), updatedList);
-        
         return ResponseUtil.ok(HttpStatus.OK.value(),
                 translateMessage.translate(MessageKeys.LIST_UPDATE_SUCCESS),
                 updatedList);
@@ -144,10 +123,8 @@ public class ListController {
             throw new AccessDeniedException("Only board owner can delete lists");
         }
         
-        // Broadcast WebSocket message trước khi xóa
-        webSocketBroadcastService.broadcastListDeleted(boardId, id);
-        
         listService.deleteList(id);
+
         return ResponseUtil.ok(HttpStatus.OK.value(),
                 translateMessage.translate(MessageKeys.LIST_DELETE_SUCCESS));
     }

@@ -11,6 +11,8 @@ import vn.nguyenlong.taskmanager.core.util.EntityBase;
 import vn.nguyenlong.taskmanager.core.auth.entity.User;
 import vn.nguyenlong.taskmanager.scrumboard.entity.BoardEntity;
 import vn.nguyenlong.taskmanager.scrumboard.entity.CardEntity;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 @Entity
 @Table(name = "tbl_notification")
@@ -35,10 +37,12 @@ public class NotificationEntity extends EntityBase {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "board_id")
+    @OnDelete(action = OnDeleteAction.CASCADE)
     private BoardEntity board;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "card_id")
+    @OnDelete(action = OnDeleteAction.CASCADE)
     private CardEntity card;
 
     @ManyToOne(fetch = FetchType.LAZY)

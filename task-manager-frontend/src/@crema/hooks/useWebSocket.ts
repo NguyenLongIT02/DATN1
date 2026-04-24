@@ -9,6 +9,8 @@ interface UseWebSocketOptions {
   onCardDeleted?: (message: WebSocketMessage) => void;
   onCardUpdated?: (message: WebSocketMessage) => void;
   onCardMoved?: (message: WebSocketMessage) => void;
+  onCardCommented?: (message: WebSocketMessage) => void;
+  onCardChecklistUpdated?: (message: WebSocketMessage) => void;
 }
 
 interface UseWebSocketReturn {
@@ -27,6 +29,8 @@ export const useWebSocket = (options: UseWebSocketOptions = {}): UseWebSocketRet
     onCardDeleted,
     onCardUpdated,
     onCardMoved,
+    onCardCommented,
+    onCardChecklistUpdated,
   } = options;
 
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
@@ -39,11 +43,13 @@ export const useWebSocket = (options: UseWebSocketOptions = {}): UseWebSocketRet
       onCardDeleted,
       onCardUpdated,
       onCardMoved,
+      onCardCommented,
+      onCardChecklistUpdated,
       onConnectionStatusChange: (newStatus: ConnectionStatus) => {
         setStatus(newStatus);
       },
     };
-  }, [onCardCreated, onCardDeleted, onCardUpdated, onCardMoved]);
+  }, [onCardCreated, onCardDeleted, onCardUpdated, onCardMoved, onCardCommented, onCardChecklistUpdated]);
 
   // Connect when boardId changes and enabled
   useEffect(() => {

@@ -2,9 +2,8 @@ import React from "react";
 import dayjs from "dayjs";
 import Members from "./Members";
 import Labels from "./Labels";
-import { MdChatBubbleOutline } from "react-icons/md";
+import { MdChatBubbleOutline, MdCheckBox } from "react-icons/md";
 import {
-  StyledIoMdAttach,
   StyledScrumBoardCardDetails,
   StyledScrumBoardCardDetailTitle,
   StyledScrumBoardCardDetailUser,
@@ -46,6 +45,7 @@ const BoardCard: React.FC<CardDetailProps> = (props) => {
     dueDate = "", // Alternative prop name
     comments = [],
     commentList = [], // Alternative prop name
+    checkedList = [],
     onClick,
   } = props;
 
@@ -66,6 +66,7 @@ const BoardCard: React.FC<CardDetailProps> = (props) => {
     : Array.isArray(commentList)
       ? commentList
       : [];
+  const safeCheckedList = Array.isArray(checkedList) ? checkedList : [];
   const displayDate = date || dueDate || "";
 
   return (
@@ -80,12 +81,6 @@ const BoardCard: React.FC<CardDetailProps> = (props) => {
         <StyledScrumBoardCardDetailTitle>
           {title}
         </StyledScrumBoardCardDetailTitle>
-        {safeAttachments.length > 0 ? (
-          <StyledScrumBoardCardHeaderAction>
-            <span>{safeAttachments.length}</span>
-            <StyledIoMdAttach />
-          </StyledScrumBoardCardHeaderAction>
-        ) : null}
       </StyledScrumBoardCardHeader>
       {safeLabel.length > 0 ? <Labels labels={safeLabel} /> : null}
 
@@ -101,6 +96,18 @@ const BoardCard: React.FC<CardDetailProps> = (props) => {
           <StyledScrumBoardCardDetailComment>
             <span>{safeComments.length}</span>
             <MdChatBubbleOutline />
+          </StyledScrumBoardCardDetailComment>
+        ) : null}
+        {safeCheckedList.length > 0 ? (
+          <StyledScrumBoardCardDetailComment 
+            style={{ 
+              color: safeCheckedList.every(i => i.checked) ? '#52c41a' : 'inherit' 
+            }}
+          >
+            <span>
+              {safeCheckedList.filter(i => i.checked).length}/{safeCheckedList.length}
+            </span>
+            <MdCheckBox />
           </StyledScrumBoardCardDetailComment>
         ) : null}
       </StyledScrumBoardCardDetailUser>

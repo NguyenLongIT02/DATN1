@@ -1,6 +1,5 @@
 import AppCard from '@crema/components/AppCard';
 import {Avatar} from 'antd';
-import {IoMdAttach} from 'react-icons/io';
 import styled from 'styled-components';
 
 export const StyledScrumBoardCardDetails = styled(AppCard)`
@@ -18,19 +17,7 @@ export const StyledScrumBoardCardHeader = styled.div`
   margin-bottom: 12px;
 `;
 
-export const StyledScrumBoardCardHeaderAction = styled.div`
-  display: flex;
-  align-items: center;
-  margin-left: auto;
 
-  & span {
-    font-weight: ${({theme}) => theme.font.weight.light};
-  }
-
-  & svg {
-    font-size: 18px;
-  }
-`;
 
 export const StyledScrumBoardCardDetailTitle = styled.h3`
   font-size: ${({theme}) => theme.font.size.base};
@@ -44,14 +31,7 @@ export const StyledScrumBoardCardDetailTitle = styled.h3`
   }
 `;
 
-export const StyledIoMdAttach = styled(IoMdAttach)`
-  margin-left: 8px;
 
-  [dir='rtl'] & {
-    margin-left: 0;
-    margin-right: 8px;
-  }
-`;
 
 export const StyledScrumBoardCardDetailUser = styled.div`
   display: flex;

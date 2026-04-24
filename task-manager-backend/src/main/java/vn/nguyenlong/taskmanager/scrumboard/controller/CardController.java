@@ -25,6 +25,7 @@ import vn.nguyenlong.taskmanager.scrumboard.repository.CardRepository;
 import vn.nguyenlong.taskmanager.scrumboard.repository.ListRepository;
 import vn.nguyenlong.taskmanager.scrumboard.security.AuthzService;
 import vn.nguyenlong.taskmanager.scrumboard.service.CardService;
+import vn.nguyenlong.taskmanager.scrumboard.service.ActivityLogService;
 import vn.nguyenlong.taskmanager.core.component.TranslateMessage;
 import vn.nguyenlong.taskmanager.util.MessageKeys;
 import vn.nguyenlong.taskmanager.websocket.service.WebSocketBroadcastService;
@@ -47,6 +48,7 @@ public class CardController {
     private final ListRepository listRepository;
     private final WebSocketBroadcastService webSocketBroadcastService;
     private final NotificationService notificationService;
+    private final ActivityLogService activityLogService;
 
     @GetMapping("/card/{listId}")
     @Operation(summary = "Get cards by list ID", description = "Retrieve all cards for a specific list")
@@ -85,21 +87,6 @@ public class CardController {
         
         CardDto createdCard = cardService.createCard(request);
         
-        // Broadcast WebSocket message
-        webSocketBroadcastService.broadcastCardCreated(boardId, createdCard.getId(), createdCard);
-
-        notificationService.notifyBoardMembers(
-            boardId,
-            userId,
-            "card_created",
-            MessageKeys.NOTIFICATION_CARD_CREATED_TITLE,
-            MessageKeys.NOTIFICATION_CARD_CREATED_MESSAGE,
-            createdCard.getId(),
-            "{\"cardTitle\":\"" + escapeJson(createdCard.getTitle()) + "\",\"boardName\":\"" + escapeJson(boardName) + "\"}",
-            createdCard.getTitle(),
-            boardName
-        );
-        
         return ResponseUtil.ok(HttpStatus.CREATED.value(),
                 translateMessage.translate(MessageKeys.CARD_CREATE_SUCCESS),
                 createdCard);
@@ -123,9 +110,6 @@ public class CardController {
         }
         
         CardDto updatedCard = cardService.updateCard(request);
-        
-        // Broadcast WebSocket message
-        webSocketBroadcastService.broadcastCardUpdated(boardId, request.getId(), updatedCard);
         
         return ResponseUtil.ok(HttpStatus.OK.value(),
                 translateMessage.translate(MessageKeys.CARD_UPDATE_SUCCESS),
@@ -160,23 +144,6 @@ public class CardController {
         
         CardDto updatedCard = cardService.updateCardCategory(request);
         
-        // Broadcast WebSocket message
-        webSocketBroadcastService.broadcastCardMoved(boardId, request.getCardId(), fromListId, request.getLaneId(), updatedCard);
-
-        notificationService.notifyBoardMembers(
-            boardId,
-            userId,
-            "card_moved",
-            MessageKeys.NOTIFICATION_CARD_MOVED_TITLE,
-            MessageKeys.NOTIFICATION_CARD_MOVED_MESSAGE,
-            request.getCardId(),
-            "{\"cardTitle\":\"" + escapeJson(updatedCard.getTitle()) + "\",\"fromListName\":\"" + escapeJson(fromListName) + "\",\"toListName\":\"" + escapeJson(toListName) + "\",\"boardName\":\"" + escapeJson(boardName) + "\"}",
-            updatedCard.getTitle(),
-            fromListName,
-            toListName,
-            boardName
-        );
-        
         return ResponseUtil.ok(HttpStatus.OK.value(),
                 translateMessage.translate(MessageKeys.CARD_MOVE_SUCCESS),
                 updatedCard);
@@ -203,6 +170,9 @@ public class CardController {
         webSocketBroadcastService.broadcastCardDeleted(boardId, id);
         
         cardService.deleteCard(id);
+
+        activityLogService.logActivity(boardId, null, userId, "DELETE_CARD", "Deleted card ID: " + id);
+
         return ResponseUtil.ok(HttpStatus.OK.value(),
                 translateMessage.translate(MessageKeys.CARD_DELETE_SUCCESS));
     }

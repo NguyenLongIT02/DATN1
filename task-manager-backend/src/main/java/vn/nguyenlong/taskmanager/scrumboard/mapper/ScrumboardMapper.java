@@ -35,10 +35,16 @@ public interface ScrumboardMapper {
     @Mapping(target = "label", source = "labels", qualifiedByName = "cardLabelsToLabelDtos")
     @Mapping(target = "members", source = "members", qualifiedByName = "cardMembersToMemberDtos")
     @Mapping(target = "attachments", source = "attachments")
-    @Mapping(target = "comments", source = "comments", qualifiedByName = "commentsToEmptyList")
+    @Mapping(target = "comments", source = "comments", qualifiedByName = "commentsToCommentDtos")
+    @Mapping(target = "checkedList", source = "checklistItems")
     CardDto toCardDto(CardEntity card);
 
     List<CardDto> toCardDtoList(List<CardEntity> cards);
+
+    // Checklist mappings
+    ChecklistDto toChecklistDto(ChecklistItemEntity entity);
+
+    List<ChecklistDto> toChecklistDtoList(List<ChecklistItemEntity> entities);
 
     // Member mappings
     @Mapping(target = "id", source = "user.id")
@@ -101,9 +107,25 @@ public interface ScrumboardMapper {
                 .toList();
     }
 
-    @Named("commentsToEmptyList")
-    default List<Object> commentsToEmptyList(List<CommentEntity> comments) {
-        return List.of(); // Empty array as per requirements
+    @Named("commentsToCommentDtos")
+    default List<CommentDto> commentsToCommentDtos(List<CommentEntity> comments) {
+        if (comments == null) return List.of();
+        return comments.stream()
+                .map(entity -> {
+                    CommentDto dto = new CommentDto();
+                    dto.setId(entity.getId());
+                    dto.setCardId(entity.getCard().getId());
+                    dto.setContent(entity.getContent());
+                    if (entity.getUser() != null) {
+                        dto.setUserId(entity.getUser().getId());
+                        dto.setUsername(entity.getUser().getUsername());
+                        dto.setUserFullName(entity.getUser().getFullName());
+                        dto.setUserAvatar(entity.getUser().getProfileImageUrl());
+                    }
+                    dto.setCreatedAt(entity.getCreatedAt());
+                    return dto;
+                })
+                .toList();
     }
 
 

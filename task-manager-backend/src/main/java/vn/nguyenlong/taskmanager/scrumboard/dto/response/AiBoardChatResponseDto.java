@@ -24,4 +24,18 @@ public class AiBoardChatResponseDto {
     private List<Long> referencedCardIds;
     private List<Long> referencedUserIds;
     private List<String> referencedListNames;
+
+    // AI Agentic commands
+    private List<ActionCommandDto> actionCommands;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ActionCommandDto {
+        private String type; // e.g., "CREATE_CARD"
+        private Object payload;
+        private boolean executed;
+        private String resultMessage;
+    }
 }

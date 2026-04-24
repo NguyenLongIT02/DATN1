@@ -87,11 +87,11 @@ export const StyledNotifyLink = styled.a`
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 24px;
+    font-size: 28px;
     background-color: ${({theme}) =>
       theme.palette.background.default}!important;
     color: ${({theme}) => theme.palette.text.secondary} !important;
-    padding: 9px;
+    padding: 0;
     border-radius: ${({theme}) => theme.sizes.borderRadius.circle};
     border: 1px solid transparent;
     margin-left: 7.4px;
@@ -114,7 +114,11 @@ export const StyledNotifyIcon = styled.span`
   display: none;
 
   @media screen and (min-width: ${({theme}) => theme.breakpoints.md}px) {
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
   }
 `;
 

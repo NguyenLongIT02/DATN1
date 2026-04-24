@@ -26,6 +26,6 @@ public interface CardLabelRepository extends JpaRepository<CardLabelEntity, Long
     void deleteByCardId(@Param("cardId") Long cardId);
 
     @Modifying
-    @Query("DELETE FROM CardLabelEntity cl WHERE cl.card.id = :cardId AND cl.label.id = :labelId")
-    void deleteByCardIdAndLabelId(@Param("cardId") Long cardId, @Param("labelId") Long labelId);
+    @Query("DELETE FROM CardLabelEntity cl WHERE cl.card.id IN (SELECT c.id FROM CardEntity c WHERE c.list.board.id = :boardId)")
+    void deleteByBoardId(@Param("boardId") Long boardId);
 }

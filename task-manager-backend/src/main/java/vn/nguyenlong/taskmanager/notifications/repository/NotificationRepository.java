@@ -32,4 +32,14 @@ public interface NotificationRepository extends JpaRepository<NotificationEntity
        @Modifying
        @Query("DELETE FROM NotificationEntity n WHERE n.user.id = :userId")
        void deleteAllByUserId(@Param("userId") Long userId);
+
+    @Modifying
+    @Query("DELETE FROM NotificationEntity n WHERE n.card.id = :cardId")
+    void deleteByCardId(@Param("cardId") Long cardId);
+
+    @Modifying
+    @Query("DELETE FROM NotificationEntity n WHERE n.board.id = :boardId OR n.card.id IN (SELECT c.id FROM CardEntity c WHERE c.list.board.id = :boardId)")
+    void deleteByBoardId(@Param("boardId") Long boardId);
+
+    boolean existsByUserIdAndCardIdAndType(Long userId, Long cardId, String type);
 }

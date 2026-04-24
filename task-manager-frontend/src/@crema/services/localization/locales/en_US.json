@@ -237,6 +237,7 @@
   "mailApp.markAllAsUnread": "Mark All As Unread",
   "mailApp.markAllAsImportant": "Mark All As Important",
   "mailApp.markAllAsNotImportant": "Mark All As Not Important",
+  "scrumboard.activityLog": "Activity Log",
   "scrumboard.board": "Board",
   "scrumboard.checkedLists": "Sub Tasks",
   "scrumboard.addNew": "Add New",

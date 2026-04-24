@@ -29,6 +29,7 @@ public interface CardMemberRepository extends JpaRepository<CardMemberEntity, Lo
     @Query("DELETE FROM CardMemberEntity cm WHERE cm.card.id = :cardId AND cm.user.id = :userId")
     void deleteByCardIdAndUserId(@Param("cardId") Long cardId, @Param("userId") Long userId);
 
-    @Query("SELECT COUNT(cm) FROM CardMemberEntity cm WHERE cm.user.id = :userId")
-    Long countByUserId(@Param("userId") Long userId);
+    @Modifying
+    @Query("DELETE FROM CardMemberEntity cm WHERE cm.card.id IN (SELECT c.id FROM CardEntity c WHERE c.list.board.id = :boardId)")
+    void deleteByBoardId(@Param("boardId") Long boardId);
 }

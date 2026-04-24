@@ -55,11 +55,6 @@ export const StyledScrumBoardDetailTitle = styled.span`
   cursor: pointer;
   margin-right: 8px;
   color: ${({theme}) => theme.palette.primary.main};
-
-  [dir='rtl'] & {
-    margin-right: 0;
-    margin-left: 8px;
-  }
 `;
 
 export const StyledScrumBoardAddClose = styled.span`
@@ -85,25 +80,46 @@ export const StyledScrumBoardAddListBtn = styled(Button)`
 `;
 
 export const StyledScrumBoardTopActions = styled.div`
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 1000;
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
-  flex-wrap: wrap;
+  padding: 12px;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1000;
+  pointer-events: none;
 
-  [dir='rtl'] & {
-    right: auto;
-    left: 16px;
+  & > * {
+    pointer-events: auto;
   }
 `;
 
 export const StyledScrumBoardStatusBox = styled.div`
-  background-color: rgba(255, 255, 255, 0.9);
-  padding: 8px 12px;
-  border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  display: flex;
+  align-items: center;
+  background-color: ${({theme}) => theme.palette.background.paper};
+  padding: 6px 14px;
+  border-radius: 20px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+  border: 1px solid ${({theme}) => theme.palette.borderColor};
+  pointer-events: auto;
 `;
+
+export const StyledScrumBoardActionBtn = styled(Button)`
+  background-color: ${({theme}) => theme.palette.background.paper} !important;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.12) !important;
+  border: 1px solid ${({theme}) => theme.palette.borderColor} !important;
+  border-radius: 20px !important;
+  display: flex !important;
+  align-items: center !important;
+  padding: 8px 16px !important;
+  height: 36px !important;
+  pointer-events: auto;
+
+  &:hover {
+    background-color: ${({theme}) => theme.palette.gray[100]} !important;
+  }
+`;
+

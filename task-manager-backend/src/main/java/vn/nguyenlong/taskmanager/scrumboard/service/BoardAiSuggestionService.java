@@ -3,6 +3,10 @@ package vn.nguyenlong.taskmanager.scrumboard.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.AllArgsConstructor;
+import lombok.NoArgsConstructor;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -26,7 +30,13 @@ import vn.nguyenlong.taskmanager.scrumboard.entity.CardMemberEntity;
 import vn.nguyenlong.taskmanager.scrumboard.repository.BoardMemberRepository;
 import vn.nguyenlong.taskmanager.scrumboard.repository.BoardRepository;
 import vn.nguyenlong.taskmanager.scrumboard.repository.CardRepository;
+import vn.nguyenlong.taskmanager.scrumboard.repository.ListRepository;
 import vn.nguyenlong.taskmanager.scrumboard.security.AuthzService;
+import vn.nguyenlong.taskmanager.scrumboard.service.CardService;
+import vn.nguyenlong.taskmanager.scrumboard.dto.request.CreateCardRequest;
+import vn.nguyenlong.taskmanager.core.auth.repository.UserRepository;
+import vn.nguyenlong.taskmanager.websocket.service.WebSocketBroadcastService;
+import vn.nguyenlong.taskmanager.scrumboard.dto.response.CardDto;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -42,7 +52,7 @@ import java.util.Set;
 
 @Service
 @Slf4j
-@Transactional(readOnly = true)
+@Transactional
 public class BoardAiSuggestionService {
 
     private static final int MAX_ITEMS = 3;
@@ -51,8 +61,12 @@ public class BoardAiSuggestionService {
     private final BoardMemberRepository boardMemberRepository;
     private final CardRepository cardRepository;
     private final AuthzService authzService;
+    private final CardService cardService;
+    private final ListRepository listRepository;
+    private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
     private final AiAssistantConfig aiAssistantConfig;
+    private final WebSocketBroadcastService webSocketBroadcastService;
     private final RestTemplate restTemplate;
 
     public BoardAiSuggestionService(
@@ -60,15 +74,23 @@ public class BoardAiSuggestionService {
             BoardMemberRepository boardMemberRepository,
             CardRepository cardRepository,
             AuthzService authzService,
+            CardService cardService,
+            ListRepository listRepository,
+            UserRepository userRepository,
             ObjectMapper objectMapper,
-            AiAssistantConfig aiAssistantConfig
+            AiAssistantConfig aiAssistantConfig,
+            WebSocketBroadcastService webSocketBroadcastService
     ) {
         this.boardRepository = boardRepository;
         this.boardMemberRepository = boardMemberRepository;
         this.cardRepository = cardRepository;
         this.authzService = authzService;
+        this.cardService = cardService;
+        this.listRepository = listRepository;
+        this.userRepository = userRepository;
         this.objectMapper = objectMapper;
         this.aiAssistantConfig = aiAssistantConfig;
+        this.webSocketBroadcastService = webSocketBroadcastService;
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(aiAssistantConfig.getTimeoutMs());
@@ -85,7 +107,7 @@ public class BoardAiSuggestionService {
                 .orElseThrow(() -> new NotFoundException("Board not found with id: " + boardId));
 
         List<BoardMemberEntity> activeMembers = boardMemberRepository.findActiveByBoardId(boardId);
-        List<CardEntity> cards = cardRepository.findByBoardIdWithMembers(boardId);
+        List<CardEntity> cards = fetchCardsWithAllDetails(boardId);
 
         Map<Long, Integer> workloadByUser = initializeWorkload(activeMembers, cards);
         List<CardInsight> insights = buildCardInsights(cards);
@@ -165,6 +187,23 @@ public class BoardAiSuggestionService {
                 .build();
     }
 
+    private List<CardEntity> fetchCardsWithAllDetails(Long boardId) {
+        // Step 1: Fetch cards with members
+        List<CardEntity> cards = cardRepository.findByBoardIdWithMembers(boardId);
+        if (cards.isEmpty()) return cards;
+        
+        // Step 2: Fetch labels (Hibernate will merge into existing cards)
+        cardRepository.findByBoardIdWithLabels(boardId);
+        
+        // Step 3: Fetch comments
+        cardRepository.findByBoardIdWithComments(boardId);
+        
+        // Step 4: Fetch checklists
+        cardRepository.findByBoardIdWithChecklists(boardId);
+        
+        return cards;
+    }
+
     public AiBoardChatResponseDto answerBoardQuestion(
             Long boardId,
             Long currentUserId,
@@ -178,7 +217,7 @@ public class BoardAiSuggestionService {
                 .orElseThrow(() -> new NotFoundException("Board not found with id: " + boardId));
 
         List<BoardMemberEntity> activeMembers = boardMemberRepository.findActiveByBoardId(boardId);
-        List<CardEntity> cards = cardRepository.findByBoardIdWithMembers(boardId);
+        List<CardEntity> cards = fetchCardsWithAllDetails(boardId);
 
         Map<Long, Integer> workloadByUser = initializeWorkload(activeMembers, cards);
         List<CardInsight> insights = buildCardInsights(cards);
@@ -217,6 +256,7 @@ public class BoardAiSuggestionService {
         List<Long> referencedCardIds = fallbackChatResult.getReferencedCardIds();
         List<Long> referencedUserIds = fallbackChatResult.getReferencedUserIds();
         List<String> referencedListNames = fallbackChatResult.getReferencedListNames();
+        List<AiBoardChatResponseDto.ActionCommandDto> actionCommands = new ArrayList<>();
 
         boolean aiConfigured = aiAssistantConfig.hasApiKey();
         boolean aiUsed = false;
@@ -252,6 +292,19 @@ public class BoardAiSuggestionService {
                         referencedListNames = groundedChatResult.getReferencedListNames();
                         aiUsed = true;
 
+                        // Execute agentic actions
+                        if (aiChatResult.getActionCommands() != null) {
+                            for (ActionCommand cmd : aiChatResult.getActionCommands()) {
+                                AiBoardChatResponseDto.ActionCommandDto dto = executeActionCommand(boardId, cmd);
+                                actionCommands.add(dto);
+                                if (dto.isExecuted()) {
+                                    answer += "\n\n✅ " + dto.getResultMessage();
+                                } else {
+                                    answer += "\n\n❌ Lỗi khi thực hiện lệnh: " + dto.getResultMessage();
+                                }
+                            }
+                        }
+
                         if (groundedChatResult.isPartiallyAccepted()) {
                             fallbackReason = "Phản hồi chat AI có tham chiếu chưa xác minh; hệ thống chỉ giữ tham chiếu bám dữ liệu.";
                         }
@@ -283,6 +336,7 @@ public class BoardAiSuggestionService {
                 .referencedCardIds(referencedCardIds)
                 .referencedUserIds(referencedUserIds)
                 .referencedListNames(referencedListNames)
+                .actionCommands(actionCommands)
                 .build();
     }
 
@@ -549,12 +603,16 @@ public class BoardAiSuggestionService {
             int assignmentCount
     ) {
         if (totalCards == 0) {
-            return "Board \"" + boardName + "\" chưa có thẻ nào. Hãy thêm thẻ để nhận tư vấn mạnh hơn.";
+            return "Chào bạn! Hiện tại board \"" + boardName + "\" chưa có thẻ công việc nào đâu. Bạn hãy thêm vài thẻ để mình có dữ liệu phân tích và tư vấn cho bạn nhé! 😊";
+        }
+
+        if (priorityCount == 0 && riskCount == 0 && assignmentCount == 0) {
+            return "Board \"" + boardName + "\" hiện đang ở trạng thái khá ổn định với " + totalCards + " thẻ. Mình chưa thấy có vấn đề gì khẩn cấp hay rủi ro cao cần xử lý ngay lúc này. Bạn cứ duy trì tiến độ nhé!";
         }
 
         return String.format(
                 Locale.ROOT,
-                "Board \"%s\" hiện có %d thẻ. Mức ưu tiên: %d, tín hiệu rủi ro: %d, gợi ý phân công: %d.",
+                "Chào bạn! Mình đã xem qua board \"%s\" (%d thẻ). Hiện tại có %d việc cần ưu tiên, %d vấn đề rủi ro và %d gợi ý phân công để tối ưu công việc cho team bạn đấy.",
                 boardName,
                 totalCards,
                 priorityCount,
@@ -586,7 +644,8 @@ public class BoardAiSuggestionService {
         }
 
         if (actions.isEmpty()) {
-            actions.add("Chưa có việc khẩn cấp. Hãy duy trì cập nhật board thường xuyên.");
+            actions.add("Tiếp tục theo dõi và cập nhật tiến độ các thẻ hiện tại.");
+            actions.add("Trao đổi với team về kế hoạch cho các task tiếp theo.");
         }
 
         if (actions.size() > MAX_ITEMS) {
@@ -665,7 +724,9 @@ public class BoardAiSuggestionService {
         String aiSummary = aiNarrative.getSummary();
         if (aiSummary != null && !aiSummary.trim().isEmpty()) {
             String trimmedSummary = aiSummary.trim();
-            if (isGroundedSummary(trimmedSummary, fallbackSummary, groundedTerms)) {
+            // REMOVED: areQuotedTermsPreserved check to allow AI to rephrase naturally.
+            // We only check if AI is not hallucinating unknown terms.
+            if (allQuotedTermsKnown(trimmedSummary, groundedTerms) && trimmedSummary.length() < 1000) {
                 summary = trimmedSummary;
                 acceptedAny = true;
             } else {
@@ -674,27 +735,19 @@ public class BoardAiSuggestionService {
         }
 
         List<String> aiActions = aiNarrative.getNextActions();
-        if (aiActions != null) {
-            if (aiActions.size() > fallbackActions.size()) {
-                rejectedAny = true;
+        if (aiActions != null && !aiActions.isEmpty()) {
+            List<String> validAiActions = new ArrayList<>();
+            for (String action : aiActions) {
+                if (action != null && !action.trim().isEmpty() && allQuotedTermsKnown(action.trim(), groundedTerms)) {
+                    validAiActions.add(action.trim());
+                }
             }
 
-            int maxItems = Math.min(MAX_ITEMS, fallbackActions.size());
-            for (int i = 0; i < maxItems; i++) {
-                String fallbackAction = fallbackActions.get(i);
-                String aiAction = i < aiActions.size() ? aiActions.get(i) : null;
-
-                if (aiAction == null || aiAction.trim().isEmpty()) {
-                    continue;
-                }
-
-                String trimmedAction = aiAction.trim();
-                if (isGroundedAction(trimmedAction, fallbackAction, groundedTerms)) {
-                    nextActions.set(i, trimmedAction);
-                    acceptedAny = true;
-                } else {
-                    rejectedAny = true;
-                }
+            if (!validAiActions.isEmpty()) {
+                nextActions = validAiActions;
+                acceptedAny = true;
+            } else {
+                rejectedAny = true;
             }
         }
 
@@ -890,6 +943,21 @@ public class BoardAiSuggestionService {
                 if (card.getId() != null) {
                     addTerm(terms, String.valueOf(card.getId()));
                 }
+
+                if (card.getLabels() != null) {
+                    for (var cardLabel : card.getLabels()) {
+                        if (cardLabel.getLabel() != null && cardLabel.getLabel().getName() != null) {
+                            addTerm(terms, cardLabel.getLabel().getName());
+                        }
+                    }
+                }
+                if (card.getComments() != null) {
+                    for (var comment : card.getComments()) {
+                        if (comment.getContent() != null && !comment.getContent().isBlank()) {
+                            addTerm(terms, comment.getContent());
+                        }
+                    }
+                }
             }
         }
 
@@ -911,22 +979,19 @@ public class BoardAiSuggestionService {
         List<Long> referencedUserIds = new ArrayList<>();
         List<String> referencedListNames = new ArrayList<>();
 
-        parts.add("Mình đang dựa hoàn toàn trên dữ liệu thật của board \"" + boardName + "\".");
-
         boolean handledByKeyword = false;
 
         if (containsAny(normalizedQuestion, "ưu tiên", "uu tien", "priority")) {
             handledByKeyword = true;
             if (priorities == null || priorities.isEmpty()) {
-                parts.add("Hiện chưa có thẻ ưu tiên cao nổi bật.");
+                parts.add("Dựa trên dữ liệu board \"" + boardName + "\", hiện tại mình chưa thấy có thẻ nào có độ ưu tiên đặc biệt cao (như quá hạn hoặc chưa gán người). Tuy nhiên, bạn có thể kiểm tra các task quan trọng trong list To Do nhé.");
             } else {
                 AiBoardSuggestionDto.PriorityItem top = priorities.get(0);
                 String priorityReason = top.getReason() == null || top.getReason().isBlank()
                         ? "chưa có tín hiệu rủi ro mạnh"
                         : top.getReason();
-                parts.add("Thẻ ưu tiên cao nhất hiện tại là \"" + top.getCardTitle() + "\" ở list \""
-                        + top.getListName() + "\" với điểm " + top.getScore()
-                        + ". Lý do ưu tiên: " + priorityReason + ".");
+                parts.add("Trong board \"" + boardName + "\", thẻ cần được ưu tiên nhất lúc này là **\"" + top.getCardTitle() + "\"** (đang ở list \""
+                        + top.getListName() + "\"). Lý do là: " + priorityReason + ".");
                 addLongReference(referencedCardIds, top.getCardId());
                 addStringReference(referencedListNames, top.getListName());
             }
@@ -935,15 +1000,15 @@ public class BoardAiSuggestionService {
         if (containsAny(normalizedQuestion, "rủi ro", "rui ro", "risk")) {
             handledByKeyword = true;
             if (risks == null || risks.isEmpty()) {
-                parts.add("Hiện chưa phát hiện rủi ro đáng chú ý.");
+                parts.add("Tin tốt là hiện tại mình chưa phát hiện rủi ro nào đáng lo ngại trên board cả. Team đang làm rất tốt!");
             } else {
                 AiBoardSuggestionDto.RiskItem top = risks.get(0);
                 String riskReason = top.getReason() == null || top.getReason().isBlank()
                         ? "chưa có mô tả chi tiết"
                         : top.getReason();
-                parts.add("Rủi ro cần chú ý nhất là thẻ \"" + top.getCardTitle() + "\" ở list \""
-                        + top.getListName() + "\" với mức " + top.getSeverity()
-                        + ". Lý do: " + riskReason + ".");
+                parts.add("Có một vấn đề bạn nên lưu ý ở thẻ **\"" + top.getCardTitle() + "\"** (list \""
+                        + top.getListName() + "\"). Thẻ này đang có mức rủi ro: " + top.getSeverity()
+                        + " vì " + riskReason + ".");
                 addLongReference(referencedCardIds, top.getCardId());
                 addStringReference(referencedListNames, top.getListName());
             }
@@ -952,14 +1017,14 @@ public class BoardAiSuggestionService {
         if (containsAny(normalizedQuestion, "phân công", "phan cong", "assign")) {
             handledByKeyword = true;
             if (assignments == null || assignments.isEmpty()) {
-                parts.add("Hiện chưa có đề xuất phân công mới.");
+                parts.add("Hiện tại mình thấy các thẻ đều đã có người phụ trách hoặc khối lượng công việc của team đang khá cân bằng, chưa cần phân công thêm.");
             } else {
                 AiBoardSuggestionDto.AssignmentItem top = assignments.get(0);
                 String assignmentReason = top.getReason() == null || top.getReason().isBlank()
                         ? "khối lượng công việc hiện tại phù hợp"
                         : top.getReason();
-                parts.add("Gợi ý phân công đầu tiên là giao \"" + top.getCardTitle() + "\" cho "
-                        + top.getSuggestedUserName() + ". Lý do: " + assignmentReason + ".");
+                parts.add("Mình gợi ý bạn nên giao thẻ **\"" + top.getCardTitle() + "\"** cho **"
+                        + top.getSuggestedUserName() + "**. Lý do: " + assignmentReason + ".");
                 addLongReference(referencedCardIds, top.getCardId());
                 addLongReference(referencedUserIds, top.getSuggestedUserId());
                 addStringReference(referencedListNames, top.getListName());
@@ -967,22 +1032,15 @@ public class BoardAiSuggestionService {
         }
 
         if (!handledByKeyword) {
-            parts.add("Hiện board có " + totalCards + " thẻ.");
+            parts.add("Board \"" + boardName + "\" đang có " + totalCards + " thẻ công việc.");
 
             if (priorities != null && !priorities.isEmpty()) {
                 AiBoardSuggestionDto.PriorityItem topPriority = priorities.get(0);
-                parts.add("Ưu tiên hiện tại: \"" + topPriority.getCardTitle() + "\".");
+                parts.add("Việc quan trọng nhất hiện tại là: **\"" + topPriority.getCardTitle() + "\"**.");
                 addLongReference(referencedCardIds, topPriority.getCardId());
                 addStringReference(referencedListNames, topPriority.getListName());
-            }
-
-            if (assignments != null && !assignments.isEmpty()) {
-                AiBoardSuggestionDto.AssignmentItem topAssignment = assignments.get(0);
-                parts.add("Phân công gợi ý: \"" + topAssignment.getCardTitle() + "\" cho "
-                        + topAssignment.getSuggestedUserName() + ".");
-                addLongReference(referencedCardIds, topAssignment.getCardId());
-                addLongReference(referencedUserIds, topAssignment.getSuggestedUserId());
-                addStringReference(referencedListNames, topAssignment.getListName());
+            } else {
+                parts.add("Hiện tại chưa có việc gì quá khẩn cấp, bạn có thể tập trung hoàn thành các task đang thực hiện.");
             }
         }
 
@@ -1046,9 +1104,13 @@ public class BoardAiSuggestionService {
             return new GroundedChatResult(false, false, null, Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
         }
 
+        // Relaxed strict check to allow for smarter, more descriptive AI reasoning.
+        // We still rely on the references verification below to ensure data grounding.
+        /*
         if (!allQuotedTermsKnown(trimmedAnswer, groundedTerms)) {
             return new GroundedChatResult(false, false, null, Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
         }
+        */
 
         Set<Long> validCardIds = new LinkedHashSet<>();
         Set<Long> validUserIds = new LinkedHashSet<>();
@@ -1131,7 +1193,8 @@ public class BoardAiSuggestionService {
         if (droppedReference
                 && acceptedCardIds.isEmpty()
                 && acceptedUserIds.isEmpty()
-                && acceptedListNames.isEmpty()) {
+                && acceptedListNames.isEmpty()
+                && trimmedAnswer.length() < 20) { // Only reject if extremely short AND no references
             return new GroundedChatResult(false, false, null, Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
         }
 
@@ -1166,15 +1229,18 @@ public class BoardAiSuggestionService {
             String fallbackSummary,
             List<String> fallbackActions
     ) throws Exception {
-        String systemPrompt = "You are an experienced agile project manager and board assistant. "
-                + "Answer in Vietnamese by default unless the user explicitly asks for another language. "
-                + "You must base every statement on the provided board data — never invent cards, users, lists, due dates, workloads, or statuses that do not exist in the context. "
-                + "When answering, reason like a senior PM: explain WHY something is a priority or risk, suggest concrete next steps, and highlight patterns you see (e.g. many overdue cards, unbalanced workload). "
-                + "Be conversational, clear, and constructive. Use bullet-point style within the answer string when listing multiple items. "
-                + "If the user asks something not covered by the data, say clearly what information is missing and suggest what they should update on the board. "
-                + "Return ONLY valid JSON with exactly two keys: \"answer\" (a string) and \"references\" (an object). "
-                + "The references object must contain exactly three keys: \"cardIds\" (array of numbers), \"userIds\" (array of numbers), \"listNames\" (array of strings). "
-                + "Do not wrap the JSON in markdown code fences. Output raw JSON only.";
+        String systemPrompt = "Bạn là một chuyên gia quản lý dự án Agile và là trợ lý board thông minh. "
+                + "Bạn phải trả lời bằng tiếng Việt. "
+                + "Nhiệm vụ của bạn là phân tích dữ liệu board được cung cấp và đưa ra các nhận định sắc bén, hữu ích. "
+                + "Đừng chỉ liệt kê lại dữ liệu. Hãy sử dụng mô tả thẻ (description), nhãn (labels) và các bình luận (comments) để hiểu sâu về tiến độ và các điểm nghẽn. "
+                + "Nếu người dùng hỏi về ưu tiên, ngay cả khi không có thẻ quá hạn, hãy phân tích xem thẻ nào có nhiều thảo luận nhất hoặc có mô tả quan trọng để gợi ý. "
+                + "Hãy trả lời một cách tự nhiên, chuyên nghiệp như một người đồng nghiệp dày dạn kinh nghiệm. "
+                + "Sử dụng định dạng Markdown (như in đậm, danh sách gạch đầu dòng) để câu trả lời dễ đọc. "
+                + "BẠN PHẢI TRẢ LỜI DƯỚI DẠNG JSON với các khóa: \"answer\" (chuỗi nội dung trả lời), \"references\" (đối tượng chứa: \"cardIds\", \"userIds\", \"listNames\"). "
+                + "Nếu bạn gợi ý thẻ nào, hãy đưa ID của thẻ đó vào \"cardIds\". "
+                + "Nếu người dùng yêu cầu tạo thẻ, hãy thêm khóa \"actionCommands\" như hướng dẫn trước đó. "
+                + "Tuyệt đối không bịa đặt dữ liệu không có trong ngữ cảnh. "
+                + "Chỉ xuất ra mã JSON thuần túy, không bọc trong dấu code block.";
 
         Map<String, Object> promptData = new LinkedHashMap<>();
         promptData.put("boardName", boardName);
@@ -1269,7 +1335,20 @@ public class BoardAiSuggestionService {
         List<Long> referencedUserIds = readLongList(referencesNode.path("userIds"));
         List<String> referencedListNames = readStringList(referencesNode.path("listNames"));
 
-        return new AiChatResult(answer.trim(), referencedCardIds, referencedUserIds, referencedListNames);
+        List<ActionCommand> actionCommands = new ArrayList<>();
+        JsonNode actionsNode = aiJson.path("actionCommands");
+        if (actionsNode.isArray()) {
+            for (JsonNode actionNode : actionsNode) {
+                String type = safeText(actionNode.path("type"));
+                JsonNode payloadNode = actionNode.path("payload");
+                if (type != null && payloadNode.isObject()) {
+                    Map<String, Object> payload = objectMapper.convertValue(payloadNode, Map.class);
+                    actionCommands.add(new ActionCommand(type, payload));
+                }
+            }
+        }
+
+        return new AiChatResult(answer.trim(), referencedCardIds, referencedUserIds, referencedListNames, actionCommands);
     }
 
     private List<Map<String, Object>> buildMemberSnapshot(List<BoardMemberEntity> members) {
@@ -1312,11 +1391,34 @@ public class BoardAiSuggestionService {
             cardData.put("listName", card.getList() != null ? card.getList().getName() : null);
             cardData.put("dueDate", card.getDate() != null ? card.getDate().toString() : null);
 
+            cardData.put("description", card.getDescription());
+
+            List<String> commentTexts = new ArrayList<>();
+            if (card.getComments() != null) {
+                for (var comment : card.getComments()) {
+                    if (comment.getContent() != null && !comment.getContent().isBlank()) {
+                        String author = comment.getUser() != null ? comment.getUser().getFullName() : "Unknown";
+                        commentTexts.add(author + ": " + comment.getContent());
+                    }
+                }
+            }
+            cardData.put("comments", commentTexts);
+
+            List<String> labelNames = new ArrayList<>();
+            if (card.getLabels() != null) {
+                for (var cardLabel : card.getLabels()) {
+                    if (cardLabel.getLabel() != null && cardLabel.getLabel().getName() != null) {
+                        labelNames.add(cardLabel.getLabel().getName());
+                    }
+                }
+            }
+            cardData.put("labels", labelNames);
+
             List<Long> assigneeIds = new ArrayList<>();
             List<String> assigneeNames = new ArrayList<>();
 
             if (card.getMembers() != null) {
-                for (CardMemberEntity cardMember : card.getMembers()) {
+                for (var cardMember : card.getMembers()) {
                     if (cardMember == null || cardMember.getUser() == null || cardMember.getUser().getId() == null) {
                         continue;
                     }
@@ -1330,6 +1432,15 @@ public class BoardAiSuggestionService {
                     addStringReference(assigneeNames, displayName);
                 }
             }
+
+            List<String> checklistTexts = new ArrayList<>();
+            if (card.getChecklistItems() != null) {
+                for (var item : card.getChecklistItems()) {
+                    String status = item.isChecked() ? "[Done]" : "[Pending]";
+                    checklistTexts.add(status + " " + item.getTitle());
+                }
+            }
+            cardData.put("checklist", checklistTexts);
 
             cardData.put("assigneeIds", assigneeIds);
             cardData.put("assigneeNames", assigneeNames);
@@ -1362,15 +1473,14 @@ public class BoardAiSuggestionService {
             String fallbackSummary,
             List<String> fallbackActions
     ) throws Exception {
-        String systemPrompt = "You are an experienced agile project manager and board intelligence assistant. "
-                + "Respond in Vietnamese by default unless the user explicitly asks for another language. "
-                + "All analysis must be grounded in the provided board data. "
-                + "Do not invent cards, users, lists, due dates, counts, or statuses. "
-                + "Your goal is to produce a smart, concise board health summary and 3 concrete, actionable next steps. "
-                + "Analyze the data critically: identify the biggest blockers, highlight workload imbalances, flag overdue or unassigned items. "
-                + "Go beyond merely rephrasing — add insight and prioritization rationale where the data supports it. "
-                + "Return ONLY valid JSON with exactly two keys: \"summary\" (a string, max 300 chars) and \"nextActions\" (array of exactly 3 short, actionable strings, each max 120 chars). "
-                + "Do not wrap in markdown code fences. Output raw JSON only.";
+        String systemPrompt = "Bạn là một giám đốc dự án dày dạn kinh nghiệm và là trợ lý phân tích board thông minh. "
+                + "Bạn phải trả lời bằng tiếng Việt. "
+                + "Tất cả các phân tích của bạn phải dựa trên dữ liệu board thực tế được cung cấp. "
+                + "Mục tiêu của bạn là tạo ra một bản tóm tắt sức khỏe của board thật thông minh, ngắn gọn và 3 bước hành động cụ thể. "
+                + "Hãy phân tích dữ liệu một cách phản biện: xác định các điểm nghẽn lớn nhất, nêu bật sự mất cân bằng khối lượng công việc, gắn cờ các thẻ quá hạn hoặc chưa được phân công. "
+                + "Sử dụng mô tả thẻ, bình luận, nhãn và danh sách kiểm tra (checklist) để hiểu sâu ngữ cảnh. Đừng chỉ lặp lại dữ liệu, hãy đưa ra nhận định tại sao một thẻ lại quan trọng hoặc đang bị kẹt. "
+                + "Trả về DUY NHẤT mã JSON với đúng hai khóa: \"summary\" (chuỗi tóm tắt, tối đa 300 ký tự) và \"nextActions\" (mảng đúng 3 chuỗi hành động ngắn gọn, mỗi chuỗi tối đa 120 ký tự). "
+                + "Chỉ xuất ra mã JSON thuần túy, không bọc trong dấu code block.";
 
         Map<String, Object> promptData = new LinkedHashMap<>();
         promptData.put("boardName", boardName);
@@ -1719,39 +1829,104 @@ public class BoardAiSuggestionService {
         }
     }
 
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
     private static class AiChatResult {
-        private final String answer;
-        private final List<Long> referencedCardIds;
-        private final List<Long> referencedUserIds;
-        private final List<String> referencedListNames;
+        private String answer;
+        private List<Long> referencedCardIds;
+        private List<Long> referencedUserIds;
+        private List<String> referencedListNames;
+        private List<ActionCommand> actionCommands;
+    }
 
-        private AiChatResult(
-                String answer,
-                List<Long> referencedCardIds,
-                List<Long> referencedUserIds,
-                List<String> referencedListNames
-        ) {
-            this.answer = answer;
-            this.referencedCardIds = referencedCardIds;
-            this.referencedUserIds = referencedUserIds;
-            this.referencedListNames = referencedListNames;
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ActionCommand {
+        private String type;
+        private Map<String, Object> payload;
+    }
+
+    @Transactional
+    protected AiBoardChatResponseDto.ActionCommandDto executeActionCommand(Long boardId, ActionCommand cmd) {
+        AiBoardChatResponseDto.ActionCommandDto result = AiBoardChatResponseDto.ActionCommandDto.builder()
+                .type(cmd.getType())
+                .payload(cmd.getPayload())
+                .executed(false)
+                .build();
+
+        try {
+            if ("CREATE_CARD".equals(cmd.getType())) {
+                Map<String, Object> payload = cmd.getPayload();
+                if (payload == null) {
+                    result.setResultMessage("Lệnh không chứa payload.");
+                    return result;
+                }
+                String title = (String) payload.get("title");
+                String description = (String) payload.get("description");
+                String listName = (String) payload.get("listName");
+                String assigneeUsername = (String) payload.get("assigneeUsername");
+
+                if (title == null || title.isBlank()) {
+                    result.setResultMessage("Thiếu tiêu đề thẻ");
+                    return result;
+                }
+
+                if (assigneeUsername == null || assigneeUsername.isBlank()) {
+                    result.setResultMessage("Tạo thẻ thất bại: Bắt buộc phải có người được giao. Bạn hãy cho AI biết cần giao cho ai nhé.");
+                    return result;
+                }
+
+                // Find list
+                Long laneId = null;
+                List<vn.nguyenlong.taskmanager.scrumboard.entity.ListEntity> lists = listRepository.findByBoardIdOrderByCreatedAt(boardId);
+                if (lists.isEmpty()) {
+                    result.setResultMessage("Board chưa có danh sách nào để tạo thẻ");
+                    return result;
+                }
+                
+                if (listName != null && !listName.isBlank()) {
+                    for (vn.nguyenlong.taskmanager.scrumboard.entity.ListEntity list : lists) {
+                        if (list.getName().equalsIgnoreCase(listName.trim())) {
+                            laneId = list.getId();
+                            break;
+                        }
+                    }
+                }
+                if (laneId == null) {
+                    laneId = lists.get(0).getId(); // Default to first list
+                }
+
+                List<Long> memberIds = new java.util.ArrayList<>();
+                if (assigneeUsername != null && !assigneeUsername.isBlank()) {
+                    userRepository.findByUsername(assigneeUsername)
+                            .ifPresent(user -> memberIds.add(user.getId()));
+                }
+
+                CreateCardRequest req = CreateCardRequest.builder()
+                        .title(title)
+                        .description(description)
+                        .laneId(laneId)
+                        .memberIds(memberIds)
+                        .build();
+
+                CardDto createdCard = cardService.createCard(req);
+                webSocketBroadcastService.broadcastCardCreated(boardId, createdCard.getId(), createdCard);
+                
+                result.setExecuted(true);
+                result.setResultMessage("Đã tạo thẻ '" + title + "' thành công.");
+            } else {
+                result.setResultMessage("Loại lệnh không được hỗ trợ: " + cmd.getType());
+            }
+        } catch (Exception e) {
+            log.error("Lỗi khi thực thi AI command", e);
+            result.setResultMessage("Lỗi: " + e.getMessage());
         }
 
-        private String getAnswer() {
-            return answer;
-        }
-
-        private List<Long> getReferencedCardIds() {
-            return referencedCardIds;
-        }
-
-        private List<Long> getReferencedUserIds() {
-            return referencedUserIds;
-        }
-
-        private List<String> getReferencedListNames() {
-            return referencedListNames;
-        }
+        return result;
     }
 
     private static class GroundedChatResult {

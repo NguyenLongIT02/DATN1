@@ -1,11 +1,9 @@
 package vn.nguyenlong.taskmanager.core.component;
 
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Component;
-import org.springframework.web.servlet.LocaleResolver;
-import vn.nguyenlong.taskmanager.util.WebUtils;
 
 import java.util.Locale;
 
@@ -13,11 +11,9 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class LocalizationComponent {
     private final MessageSource messageSource;
-    private final LocaleResolver localeResolver;
 
     public String getLocalizedMessage(String messageKey, Object... objects) {
-        HttpServletRequest request = WebUtils.getCurrentRequest();
-        Locale locale = localeResolver.resolveLocale(request);
+        Locale locale = LocaleContextHolder.getLocale();
         return messageSource.getMessage(messageKey, objects, locale);
     }
 }

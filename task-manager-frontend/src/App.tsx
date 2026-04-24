@@ -6,6 +6,7 @@ import AppLocaleProvider from "@crema/context/AppLocaleProvider";
 import AppAuthProvider from "@crema/core/AppAuthProvider";
 import AuthRoutes from "@crema/components/AuthRoutes";
 import AppLayout from "@crema/core/AppLayout";
+import NotificationContextProvider from "./modules/apps/context/NotificationContextProvider";
 import "@crema/mockapi";
 import { GlobalStyles } from "@crema/core/theme/GlobalStyle";
 import { Normalize } from "styled-normalize";
@@ -56,9 +57,11 @@ function App() {
             <BrowserRouter>
               <AppAuthProvider>
                 <AuthRoutes>
-                  <GlobalStyles theme={theme} />
-                  <Normalize />
-                  <AppLayout />
+                  <NotificationContextProvider>
+                    <GlobalStyles theme={theme} />
+                    <Normalize />
+                    <AppLayout />
+                  </NotificationContextProvider>
                 </AuthRoutes>
               </AppAuthProvider>
             </BrowserRouter>

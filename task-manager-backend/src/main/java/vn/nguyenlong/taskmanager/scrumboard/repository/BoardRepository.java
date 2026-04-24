@@ -28,4 +28,8 @@ public interface BoardRepository extends JpaRepository<BoardEntity, Long> {
     List<BoardEntity> findByUserId(@Param("userId") Long userId);
 
     boolean existsByName(String name);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("DELETE FROM BoardEntity b WHERE b.id = :id")
+    void deleteByIdCustom(@Param("id") Long id);
 }

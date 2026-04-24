@@ -63,14 +63,14 @@ const AddCard: React.FC<AddCardProps> = ({
     return Array.isArray(commentList) ? commentList : [];
   });
 
-  const [attachments, setAttachments] = useState(() => {
-    const attachmentList = selectedCard?.attachments;
-    return Array.isArray(attachmentList) ? attachmentList : [];
-  });
+  // Sync comments when selectedCard changes from WebSocket
+  React.useEffect(() => {
+    if (selectedCard?.comments) {
+      setComments(selectedCard.comments);
+    }
+  }, [selectedCard?.comments]);
 
-  const onAddAttachments = (files: AttachmentObjType[]) => {
-    setAttachments([...attachments, ...files]);
-  };
+
 
   const onDeleteCard = () => {
     const listId = list!.id;
@@ -116,7 +116,6 @@ const AddCard: React.FC<AddCardProps> = ({
       width="80%"
       title={
         <CardHeader
-          onAddAttachments={onAddAttachments}
           onClickDeleteIcon={onClickDeleteIcon}
           handleCancel={handleCancel}
           board={board}
@@ -126,6 +125,7 @@ const AddCard: React.FC<AddCardProps> = ({
       onClose={handleCancel}
     >
       <AddCardForm
+        key={selectedCard?.id || "new-card"}
         board={board}
         list={list}
         checkedList={checkedList}
@@ -134,8 +134,6 @@ const AddCard: React.FC<AddCardProps> = ({
         comments={comments}
         setComments={setComments}
         authUser={user}
-        attachments={attachments}
-        setAttachments={setAttachments}
         selectedLabels={selectedLabels}
         setSelectedLabels={setSelectedLabels}
         selectedMembers={selectedMembers}

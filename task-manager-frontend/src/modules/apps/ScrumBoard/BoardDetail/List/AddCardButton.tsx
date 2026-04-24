@@ -11,17 +11,33 @@ import {
 
 type AddCardButtonProps = {
   laneId?: number;
+  list?: any;
+  onClick?: () => void;
   t?: (laneId: number) => void;
   onClickAddCard?: (listId: number) => void;
 };
 
 const AddCardButton: React.FC<AddCardButtonProps> = (props) => {
   const handleClick = () => {
-    // Use the callback function passed from react-trello or our custom one
+    // Priority 1: onClickAddCard callback (used to open custom modal)
+    if (props.onClickAddCard) {
+      const id = props.laneId !== undefined ? props.laneId : props.list?.id;
+      if (id !== undefined) {
+        props.onClickAddCard(Number(id));
+        return;
+      }
+    }
+
+    // Priority 2: standard onClick prop (used by react-trello)
+    if (props.onClick) {
+      props.onClick();
+      return;
+    }
+
+    // Priority 3: t function (translation/callback pattern)
     if (props.t && props.laneId !== undefined) {
       props.t(props.laneId);
-    } else if (props.onClickAddCard && props.laneId !== undefined) {
-      props.onClickAddCard(props.laneId);
+      return;
     }
   };
 

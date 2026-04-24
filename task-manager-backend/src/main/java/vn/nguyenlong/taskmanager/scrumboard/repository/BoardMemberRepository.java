@@ -32,9 +32,13 @@ public interface BoardMemberRepository extends JpaRepository<BoardMemberEntity, 
     @Query("SELECT COUNT(bm) FROM BoardMemberEntity bm WHERE bm.user.id = :userId")
     Long countByUserId(@Param("userId") Long userId);
 
-       @Modifying
-       @Query("DELETE FROM BoardMemberEntity bm WHERE bm.board.id = :boardId")
-       void deleteByBoardId(@Param("boardId") Long boardId);
+    @Modifying
+    @Query("DELETE FROM BoardMemberEntity bm WHERE bm.board.id = :boardId")
+    void deleteByBoardId(@Param("boardId") Long boardId);
+
+    @Modifying
+    @Query("DELETE FROM BoardMemberEntity bm WHERE bm.user.id = :userId")
+    void deleteByUserId(@Param("userId") Long userId);
 
     // Note: This query would need to be in CardMemberRepository
     // Long countCardMembershipsByUserId(@Param("userId") Long userId);
